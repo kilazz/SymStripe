@@ -74,7 +74,7 @@ impl FileSystemContext for SymStripePoolFs {
             let key = rel_path.to_lowercase();
             if self.meta_db.get_meta(&key).is_some()
                 || self.meta_db.get_jbod(&key).is_some()
-                || self.file_nodes.read().contains_key(&key)
+                || self.file_nodes.contains_key(&key)
             {
                 false
             } else {
@@ -545,9 +545,7 @@ impl FileSystemContext for SymStripePoolFs {
             }
             if remaining == 0 {
                 node.open_files.lock().clear();
-                self.file_nodes
-                    .write()
-                    .remove(&node.rel_path().to_lowercase());
+                self.file_nodes.remove(&node.rel_path().to_lowercase());
             }
         }
     }
@@ -675,13 +673,8 @@ impl FileSystemContext for SymStripePoolFs {
             }
 
             *node.rel_path.write() = new_rel.clone();
-
-            {
-                let mut map = self.file_nodes.write();
-                if let Some(existing_node) = map.remove(&old_rel.to_lowercase()) {
-                    map.insert(new_rel.to_lowercase(), existing_node);
-                }
-            }
+            self.file_nodes
+                .rename_key(&old_rel.to_lowercase(), new_rel.to_lowercase());
         }
 
         self.mark_topology_dirty();

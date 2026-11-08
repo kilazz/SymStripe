@@ -12,6 +12,7 @@ use crate::win32::{FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE};
 use parking_lot::{Condvar, Mutex, RwLock};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
+use std::hash::{Hash, Hasher};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -103,6 +104,86 @@ impl Drop for LoadingLeaderGuard {
     }
 }
 
+/// Sharded high-concurrency table for active virtual file nodes
+pub struct ShardedFileNodes {
+    shards: Vec<RwLock<HashMap<String, Arc<FileNode>>>>,
+    shard_count: usize,
+}
+
+impl ShardedFileNodes {
+    pub fn new(shard_count: usize) -> Self {
+        let shards = (0..shard_count)
+            .map(|_| RwLock::new(HashMap::new()))
+            .collect();
+        Self {
+            shards,
+            shard_count,
+        }
+    }
+
+    #[inline]
+    fn idx(&self, key: &str) -> usize {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        key.hash(&mut hasher);
+        (hasher.finish() as usize) % self.shard_count
+    }
+
+    pub fn get_or_insert_with<F>(&self, key: String, f: F) -> Arc<FileNode>
+    where
+        F: FnOnce() -> Arc<FileNode>,
+    {
+        let idx = self.idx(&key);
+        {
+            let guard = self.shards[idx].read();
+            if let Some(node) = guard.get(&key) {
+                return node.clone();
+            }
+        }
+        let mut guard = self.shards[idx].write();
+        guard.entry(key).or_insert_with(f).clone()
+    }
+
+    pub fn remove(&self, key: &str) -> Option<Arc<FileNode>> {
+        let idx = self.idx(key);
+        self.shards[idx].write().remove(key)
+    }
+
+    pub fn contains_key(&self, key: &str) -> bool {
+        let idx = self.idx(key);
+        self.shards[idx].read().contains_key(key)
+    }
+
+    pub fn values(&self) -> Vec<Arc<FileNode>> {
+        let mut all = Vec::new();
+        for shard in &self.shards {
+            for node in shard.read().values() {
+                all.push(node.clone());
+            }
+        }
+        all
+    }
+
+    pub fn rename_key(&self, old_key: &str, new_key: String) {
+        let old_idx = self.idx(old_key);
+        let new_idx = self.idx(&new_key);
+        if old_idx == new_idx {
+            let mut guard = self.shards[old_idx].write();
+            if let Some(node) = guard.remove(old_key) {
+                guard.insert(new_key, node);
+            }
+        } else {
+            let node = {
+                let mut old_guard = self.shards[old_idx].write();
+                old_guard.remove(old_key)
+            };
+            if let Some(node) = node {
+                let mut new_guard = self.shards[new_idx].write();
+                new_guard.insert(new_key, node);
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct SymStripePoolFs {
     pub members: Arc<Vec<PathBuf>>,
@@ -114,7 +195,7 @@ pub struct SymStripePoolFs {
     pub logger: Option<VfsLogCallback>,
     pub meta_db: Arc<MetadataDb>,
     pub l2_cache_path: Option<PathBuf>,
-    pub file_nodes: Arc<RwLock<HashMap<String, Arc<FileNode>>>>,
+    pub file_nodes: Arc<ShardedFileNodes>,
     pub global_cache: Arc<GlobalStripeCache>,
     pub buffer_pool: Arc<BufferPool>,
     pub prefetch_in_flight: Arc<Mutex<HashSet<PartKey>>>,
@@ -266,7 +347,7 @@ impl SymStripePoolFs {
             logger,
             meta_db,
             l2_cache_path,
-            file_nodes: Arc::new(RwLock::new(HashMap::new())),
+            file_nodes: Arc::new(ShardedFileNodes::new(16)),
             global_cache: Arc::new(GlobalStripeCache::new(
                 cache_budget_bytes,
                 member_count.max(4),
@@ -385,15 +466,7 @@ impl SymStripePoolFs {
         initial_size: u64,
     ) -> Arc<FileNode> {
         let key = rel_path.to_lowercase();
-        {
-            let map = self.file_nodes.read();
-            if let Some(node) = map.get(&key) {
-                node.open_handles.fetch_add(1, Ordering::Relaxed);
-                return node.clone();
-            }
-        }
-        let mut map = self.file_nodes.write();
-        let node = map.entry(key).or_insert_with(|| {
+        let node = self.file_nodes.get_or_insert_with(key, || {
             Arc::new(FileNode {
                 file_id,
                 rel_path: RwLock::new(rel_path.to_string()),

@@ -200,8 +200,7 @@ impl SymStripePoolFs {
     }
 
     pub(crate) fn flush_all_dirty_nodes(&self) {
-        let nodes: Vec<Arc<super::super::node::FileNode>> =
-            self.file_nodes.read().values().cloned().collect();
+        let nodes: Vec<Arc<super::super::node::FileNode>> = self.file_nodes.values();
         for node in nodes {
             if *node.is_modified.lock() {
                 self.flush_node_dirty_parts(&node);

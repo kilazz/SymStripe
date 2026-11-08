@@ -22,8 +22,8 @@ Mounts arbitrary folders across disparate physical drives as a unified virtual v
 ## Storage Engine Architecture
 
 - **Windows 11 IoRing Acceleration:** Native zero-syscall batching (`CreateIoRing`, `BuildIoRingReadFile`, `SubmitIoRing`) with automatic fallback to Windows IOCP on Windows 10.
-- **2Q Scan-Resistant RAM Cache:** Two-queue caching (`A1_in`, `Am`, `A1_out` ghost history) preventing large sequential streams from flushing hot random assets. Includes dirty-reinsertion fallback on I/O error to prevent data loss.
-- **Background Compactor (GC):** Periodic worker (10-min interval) merges cumulative `.patch` delta chunks back into primary base blocks (`.raw`, `.lz4`, `.zst`) via atomic temporary file swapping without starving read queues.
+- **SIEVE Scan-Resistant RAM Cache (NSDI '24):** High-efficiency $O(1)$ cache eviction algorithm with zero queue reorganization on hit. Features lock-free Treiber stack buffer recycling (`BufferPool`) and sharded file inode tables (`ShardedFileNodes`) to eliminate thread contention. Includes dirty-reinsertion fallback on I/O error to prevent data loss.
+- **Background Compactor (GC):** Periodic worker merges cumulative `.patch` delta chunks back into primary base blocks (`.raw`, `.lz4`, `.zst`) via atomic temporary file swapping without starving read queues.
 - **Physical Spindle Safety:** Enforces dense sequential allocation on mechanical HDDs, strictly restricting `FSCTL_SET_SPARSE` to SSDs/NVMe to eliminate NTFS MFT extent fragmentation.
 - **Dynamic L2 SSD Tiering:** Heat-map tracking via embedded B-Tree database (`redb`); automatically offloads frequently requested hot blocks from mechanical spindles to fast SSD storage.
 - **NVMe Write-Back Burst Buffer:** Stages high-bandwidth write spikes on SSD storage and drains linearly to physical HDD members in the background.

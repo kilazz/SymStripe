@@ -313,7 +313,7 @@ impl SymStripePoolFs {
     pub(crate) fn purge_file_node(&self, node: &FileNode, rel: &str) {
         *node.is_modified.lock() = false;
         node.open_files.lock().clear();
-        self.file_nodes.write().remove(&rel.to_lowercase());
+        self.file_nodes.remove(&rel.to_lowercase());
 
         let _freed = self
             .global_cache
