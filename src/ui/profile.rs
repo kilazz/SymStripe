@@ -33,7 +33,10 @@ pub fn bind_profile_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                     inspect_pool_storage(&members, prof_ui.pool_stripe_mb, &w);
                 }
             });
-            append_log_weak(&weak, &format!("Switched to profile: {}", prof.name));
+            append_log_weak(
+                &weak,
+                &locale::tf("ui.profile_switched", &[("name", &prof.name)]),
+            );
         }
     });
 
@@ -58,19 +61,21 @@ pub fn bind_profile_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             .map(|p| p.name.clone().into())
             .collect();
         let prof = st.config.profiles[new_idx].clone();
+        let prof_name = prof.name.clone();
 
         let _ = weak.upgrade_in_event_loop(move |ui| {
             ui.set_profile_names(ModelRc::new(VecModel::from(names)));
             ui.set_active_profile_idx(new_idx as i32);
-            ui.set_primary_path("".into());
-            ui.set_target_drives_list(ModelRc::new(VecModel::from(Vec::new())));
-            ui.set_pool_members_list(ModelRc::new(VecModel::from(Vec::new())));
+            sync_profile_to_ui(&ui, &prof);
             ui.set_file_list(ModelRc::new(VecModel::from(Vec::new())));
             ui.set_visualizer_blocks(ModelRc::new(VecModel::from(Vec::new())));
+            ui.set_summary_text("Ready for analysis.".into());
             ui.set_is_already_striped(false);
-            ui.set_active_mode_idx(0);
         });
-        append_log_weak(&weak, &format!("Created new profile: {}", prof.name));
+        append_log_weak(
+            &weak,
+            &locale::tf("ui.profile_created", &[("name", &prof_name)]),
+        );
     });
 
     let weak = ui_weak.clone();
@@ -78,7 +83,7 @@ pub fn bind_profile_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
     app.on_delete_profile(move || {
         let mut st = state_arc.lock();
         if st.config.profiles.len() <= 1 {
-            append_log_weak(&weak, "Cannot delete the only remaining profile.");
+            append_log_weak(&weak, &locale::t("ui.profile_cannot_delete"));
             return;
         }
 
@@ -112,7 +117,10 @@ pub fn bind_profile_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                 inspect_pool_storage(&members, prof.pool_stripe_mb, &w);
             }
         });
-        append_log_weak(&weak, &format!("Deleted profile '{}'.", deleted_name));
+        append_log_weak(
+            &weak,
+            &locale::tf("ui.profile_deleted", &[("name", &deleted_name)]),
+        );
     });
 
     let weak = ui_weak.clone();

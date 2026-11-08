@@ -2,7 +2,7 @@ use crate::config::save_config;
 use crate::locale::{init as locale_init, t, tf};
 use crate::platform::{PoolMountConfig, platform_file_ops, pool_filesystem};
 use crate::scanner::inspect_pool_storage;
-use crate::ui::helpers::{append_log, try_start_task, update_status};
+use crate::ui::helpers::{TaskKind, append_log, spawn_job, update_status};
 use crate::vfs::VfsLogCallback;
 use crate::{AppState, AppWindow};
 use parking_lot::Mutex;
@@ -152,8 +152,13 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         let calculated_gb = if valid_drives == 0 {
             0
         } else if policy == 1 {
+            // RAID-0 striped: usable capacity is limited by the smallest member.
             (min_free_bytes * (valid_drives as u64)) / (1024 * 1024 * 1024)
+        } else if policy == 2 {
+            // RAID-1 mirror: single copy must fit on the smallest member.
+            min_free_bytes / (1024 * 1024 * 1024)
         } else {
+            // JBOD: sum of all members.
             total_free_bytes / (1024 * 1024 * 1024)
         };
 
@@ -161,10 +166,10 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             ui.set_pool_custom_size_gb_text(calculated_gb.to_string().into());
         });
 
-        let policy_str = if policy == 1 {
-            "Speed (RAID-0)"
-        } else {
-            "Capacity (JBOD)"
+        let policy_str = match policy {
+            1 => "Speed (RAID-0)",
+            2 => "Mirror (RAID-1)",
+            _ => "Capacity (JBOD)",
         };
         append_log(
             &weak,
@@ -205,9 +210,18 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         );
     });
 
+    let state_arc = state.clone();
     app.on_browse_l2_folder(move || {
         if let Some(folder) = FileDialog::new().pick_folder() {
-            folder.to_string_lossy().to_string().into()
+            let picked = folder.to_string_lossy().to_string();
+            let mut st = state_arc.lock();
+            let idx = st.config.active_profile_index;
+            if let Some(prof) = st.config.profiles.get_mut(idx) {
+                prof.l2_cache_path = picked.clone();
+                prof.l2_cache_enabled = true;
+                let _ = save_config(&st.config);
+            }
+            picked.into()
         } else {
             "".into()
         }
@@ -230,122 +244,135 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             let l2_enabled_val = l2_enabled;
             let l2_path_val = l2_path_str.to_string();
 
-            try_start_task(weak.clone(), "Mount Pool", move |w| {
-                let (members, policy, stripe_mb, custom_gb) = {
-                    let mut st = st_lock.lock();
-                    let idx = st.config.active_profile_index;
+            spawn_job(
+                TaskKind::Pool,
+                "Mount Pool",
+                weak.clone(),
+                move |w, _token| {
+                    let (members, policy, stripe_mb, custom_gb) = {
+                        let mut st = st_lock.lock();
+                        let idx = st.config.active_profile_index;
 
-                    st.config.profiles[idx].pool_custom_size_gb = size_str.clone();
-                    st.config.profiles[idx].pool_codec = codec_idx;
-                    st.config.profiles[idx].tiered_storage = tiered_storage;
-                    st.config.profiles[idx].pool_ram_cache_mb = ram_cache_mb;
-                    let _ = save_config(&st.config);
+                        st.config.profiles[idx].pool_custom_size_gb = size_str.clone();
+                        st.config.profiles[idx].pool_codec = codec_idx;
+                        st.config.profiles[idx].tiered_storage = tiered_storage;
+                        st.config.profiles[idx].pool_ram_cache_mb = ram_cache_mb;
+                        st.config.profiles[idx].pool_mount_point = drive.clone();
+                        if l2_enabled_val {
+                            st.config.profiles[idx].l2_cache_enabled = true;
+                            st.config.profiles[idx].l2_cache_path = l2_path_val.clone();
+                        } else {
+                            st.config.profiles[idx].l2_cache_enabled = false;
+                        }
+                        let _ = save_config(&st.config);
 
-                    let prof = &st.config.profiles[idx];
-                    let parsed_gb = size_str.trim().parse::<u64>().unwrap_or(0);
-                    (
-                        prof.pool_members
-                            .iter()
-                            .map(PathBuf::from)
-                            .collect::<Vec<_>>(),
-                        prof.pool_policy,
-                        prof.pool_stripe_mb,
-                        parsed_gb,
-                    )
-                };
+                        let prof = &st.config.profiles[idx];
+                        let parsed_gb = size_str.trim().parse::<u64>().unwrap_or(0);
+                        (
+                            prof.pool_members
+                                .iter()
+                                .map(PathBuf::from)
+                                .collect::<Vec<_>>(),
+                            prof.pool_policy,
+                            prof.pool_stripe_mb,
+                            parsed_gb,
+                        )
+                    };
 
-                if members.is_empty() {
-                    append_log(&w, &t("ui.mount_pool_aborted_no_members"));
-                    update_status(&w, &t("ui.mount_pool_aborted_no_members"));
-                    return;
-                }
+                    if members.is_empty() {
+                        append_log(&w, &t("ui.mount_pool_aborted_no_members"));
+                        update_status(&w, &t("ui.mount_pool_aborted_no_members"));
+                        return;
+                    }
 
-                if !platform_file_ops().is_run_as_admin() {
-                    append_log(&w, &t("admin.admin_required"));
-                    match platform_file_ops().relaunch_as_admin() {
-                        Ok(()) => return,
-                        Err(e) => {
-                            append_log(&w, &tf("admin.relaunch_failed", &[("desc", &e)]));
-                            update_status(&w, &t("admin.mount_aborted_admin"));
-                            return;
+                    if !platform_file_ops().is_run_as_admin() {
+                        append_log(&w, &t("admin.admin_required"));
+                        match platform_file_ops().relaunch_as_admin() {
+                            Ok(()) => return,
+                            Err(e) => {
+                                append_log(&w, &tf("admin.relaunch_failed", &[("desc", &e)]));
+                                update_status(&w, &t("admin.mount_aborted_admin"));
+                                return;
+                            }
                         }
                     }
-                }
 
-                let quota_msg = if custom_gb > 0 {
-                    format!("{} GB", custom_gb)
-                } else {
-                    "Auto".to_string()
-                };
-                let cache_msg = if ram_cache_mb > 0 {
-                    format!("{} MB RAM Cache", ram_cache_mb)
-                } else {
-                    "Auto RAM Cache".to_string()
-                };
+                    let quota_msg = if custom_gb > 0 {
+                        format!("{} GB", custom_gb)
+                    } else {
+                        "Auto".to_string()
+                    };
+                    let cache_msg = if ram_cache_mb > 0 {
+                        format!("{} MB RAM Cache", ram_cache_mb)
+                    } else {
+                        "Auto RAM Cache".to_string()
+                    };
 
-                append_log(
-                    &w,
-                    &tf(
-                        "ui.mount_pool_start",
-                        &[
-                            ("drive", &drive),
-                            ("quota", &quota_msg),
-                            ("cache", &cache_msg),
-                        ],
-                    ),
-                );
-                update_status(&w, "Mounting Virtual Storage Pool...");
+                    append_log(
+                        &w,
+                        &tf(
+                            "ui.mount_pool_start",
+                            &[
+                                ("drive", &drive),
+                                ("quota", &quota_msg),
+                                ("cache", &cache_msg),
+                            ],
+                        ),
+                    );
+                    update_status(&w, "Mounting Virtual Storage Pool...");
 
-                let stripe_bytes = (stripe_mb as u64) * 1024 * 1024;
-                let w_log = w.clone();
-                let logger: Option<VfsLogCallback> = Some(Arc::new(move |msg: String| {
-                    append_log(&w_log, &msg);
-                }));
+                    let stripe_bytes = (stripe_mb as u64) * 1024 * 1024;
+                    let w_log = w.clone();
+                    let logger: Option<VfsLogCallback> = Some(Arc::new(move |msg: String| {
+                        append_log(&w_log, &msg);
+                    }));
 
-                let l2_path_opt = if l2_enabled_val && !l2_path_val.is_empty() {
-                    Some(l2_path_val)
-                } else {
-                    None
-                };
+                    let l2_path_opt = if l2_enabled_val && !l2_path_val.is_empty() {
+                        Some(l2_path_val)
+                    } else {
+                        None
+                    };
 
-                let mount_config = PoolMountConfig {
-                    mount_point: drive.clone(),
-                    members: members
-                        .iter()
-                        .map(|p| p.to_string_lossy().to_string())
-                        .collect(),
-                    policy,
-                    stripe_size_bytes: stripe_bytes,
-                    custom_size_gb: custom_gb,
-                    codec_idx,
-                    tiered_storage,
-                    ram_cache_mb,
-                    l2_cache_path: l2_path_opt,
-                    logger,
-                };
+                    let mount_config = PoolMountConfig {
+                        mount_point: drive.clone(),
+                        members: members
+                            .iter()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .collect(),
+                        policy,
+                        stripe_size_bytes: stripe_bytes,
+                        custom_size_gb: custom_gb,
+                        codec_idx,
+                        tiered_storage,
+                        ram_cache_mb,
+                        l2_cache_path: l2_path_opt,
+                        logger,
+                    };
 
-                match pool_filesystem().mount_pool(&mount_config) {
-                    Ok(session) => {
-                        let mut st = st_lock.lock();
-                        st.pool_session = Some(session);
+                    match pool_filesystem().mount_pool(&mount_config) {
+                        Ok(session) => {
+                            let mut st = st_lock.lock();
+                            st.pool_session = Some(session);
 
-                        let drive_clone = drive.clone();
-                        let _ = w.upgrade_in_event_loop(move |ui| {
-                            ui.set_is_pool_mounted(true);
-                            ui.set_status_msg(
-                                format!("Virtual Storage Pool Active at {}", drive_clone).into(),
-                            );
-                        });
+                            let drive_clone = drive.clone();
+                            let _ = w.upgrade_in_event_loop(move |ui| {
+                                ui.set_is_pool_mounted(true);
+                                ui.set_status_msg(
+                                    format!("Virtual Storage Pool Active at {}", drive_clone)
+                                        .into(),
+                                );
+                            });
 
-                        inspect_pool_storage(&members, stripe_mb, &w);
-                        append_log(&w, &tf("ui.mount_pool_success", &[("drive", &drive)]));
+                            inspect_pool_storage(&members, stripe_mb, &w);
+                            append_log(&w, &tf("ui.mount_pool_success", &[("drive", &drive)]));
+                        }
+                        Err(err) => {
+                            append_log(&w, &tf("ui.mount_pool_error", &[("err", &err)]));
+                            update_status(&w, "Pool Mount Failed.");
+                        }
                     }
-                    Err(err) => {
-                        append_log(&w, &tf("ui.mount_pool_error", &[("err", &err)]));
-                        update_status(&w, "Pool Mount Failed.");
-                    }
-                }
-            });
+                },
+            );
         },
     );
 
@@ -398,7 +425,7 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         }
 
         let st_lock = state_arc.clone();
-        try_start_task(weak.clone(), "Tiering Scan", move |w| {
+        spawn_job(TaskKind::Tiering, "Tiering Scan", weak.clone(), move |w, _token| {
             append_log(
                 &w,
                 "🔥 [TIERING] Analyzing access heatmap and scanning for cold-to-hot chunk migrations...",

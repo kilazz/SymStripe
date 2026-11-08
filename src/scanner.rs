@@ -110,7 +110,7 @@ pub fn inspect_game_folder(src_path: &Path, ui: &slint::Weak<AppWindow>) {
                     t("tree.status_active").into()
                 },
                 color_drive: col,
-                is_cached: idx % 3 == 0,
+                is_cached: false, // no real RAM residency info in manifest (was fake idx % 3 == 0)
             });
         }
 
@@ -290,7 +290,7 @@ pub fn inspect_pool_storage(members: &[PathBuf], stripe_mb: u32, ui: &slint::Wea
                 drive_name: member_name.into(),
                 status_str: status_tag.into(),
                 color_drive: drive_color,
-                is_cached: global_chunk_id % 3 == 0,
+                is_cached: false, // no real RAM residency info in pool scan (was fake % 3 == 0)
             });
             global_chunk_id += 1;
         }

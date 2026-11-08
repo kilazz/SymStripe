@@ -1,4 +1,4 @@
-import { Theme, LegendBadge } from "theme.slint";
+﻿import { Theme, LegendBadge } from "theme.slint";
 
 export component TelemetryPanel inherits Rectangle {
     in property <string> drive1_label: "Drive 1 (Primary)";
@@ -14,33 +14,34 @@ export component TelemetryPanel inherits Rectangle {
     in property <string> io_engine_name: "Windows IOCP";
     in property <bool> is_ru: false;
 
-    height: 125px;
+    min-height: 125px;
     background: Theme.surface-nested;
-    border-radius: 4px;
+    border-radius: Theme.radius-md;
     border-width: 1px;
     border-color: Theme.border-card;
 
     VerticalLayout {
-        padding: 8px;
-        spacing: 6px;
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
 
         HorizontalLayout {
             alignment: space-between;
             HorizontalLayout {
-                spacing: 8px;
+                spacing: Theme.space-md;
                 alignment: start;
                 Text {
-                    text: root.is_ru ? "ТЕКУЩИЙ I/O ПОТОК (TELEMETRY RAID-0 В РЕАЛЬНОМ ВРЕМЕНИ)" : "LIVE I/O THROUGHPUT (REAL-TIME RAID-0 TELEMETRY)";
-                    font-size: 10px;
+                    text: @tr("LIVE I/O THROUGHPUT (REAL-TIME RAID-0 TELEMETRY)");
+                    font-size: Theme.fs-sm;
                     font-weight: 700;
                     color: Theme.text-muted;
                     vertical-alignment: center;
+                    overflow: elide;
                 }
 
                 Rectangle {
                     height: 16px;
-                    background: #1e1e24;
-                    border-radius: 3px;
+                    background: Theme.surface-card;
+                    border-radius: Theme.radius-sm;
                     border-width: 1px;
                     border-color: Theme.accent-purple;
                     HorizontalLayout {
@@ -49,7 +50,7 @@ export component TelemetryPanel inherits Rectangle {
                         alignment: center;
                         Text {
                             text: "⚡ " + root.io_engine_name;
-                            font-size: 9px;
+                            font-size: Theme.fs-xs;
                             font-weight: 800;
                             color: Theme.accent-purple;
                             vertical-alignment: center;
@@ -59,34 +60,34 @@ export component TelemetryPanel inherits Rectangle {
             }
 
             HorizontalLayout {
-                spacing: 8px;
+                spacing: Theme.space-md;
                 alignment: end;
                 Rectangle {
                     height: 16px;
-                    background: root.is_io_active ? #064e3b : #202124;
-                    border-radius: 3px;
+                    background: root.is_io_active ? Theme.success-bg : Theme.surface-card;
+                    border-radius: Theme.radius-sm;
                     border-width: 1px;
                     border-color: root.is_io_active ? Theme.accent-emerald : Theme.border-card;
                     HorizontalLayout {
-                        padding-left: 6px;
-                        padding-right: 6px;
+                        padding-left: Theme.space-sm;
+                        padding-right: Theme.space-sm;
                         alignment: center;
                         Text {
-                            text: root.is_io_active ? (root.is_ru ? "● АКТИВЕН" : "● ACTIVE") : (root.is_ru ? "○ ПРОСТОЙ" : "○ IDLE");
-                            font-size: 9px;
+                            text: root.is_io_active ? (@tr("● ACTIVE")) : (@tr("○ IDLE"));
+                            font-size: Theme.fs-xs;
                             font-weight: 800;
-                            color: root.is_io_active ? #34d399 : #808080;
+                            color: root.is_io_active ? Theme.success : Theme.text-dim;
                             vertical-alignment: center;
                         }
                     }
                 }
 
                 Text {
-                    text: (root.is_ru ? "Всего: " : "Total: ") + root.total_io_text;
+                    text: (@tr("Total: ")) + root.total_io_text;
                     font-family: "Consolas";
-                    font-size: 11px;
+                    font-size: Theme.fs-md;
                     font-weight: 700;
-                    color: root.is_io_active ? #4ade80 : Theme.text-muted;
+                    color: root.is_io_active ? Theme.success : Theme.text-muted;
                     vertical-alignment: center;
                 }
             }
@@ -105,7 +106,7 @@ export component TelemetryPanel inherits Rectangle {
                 Text {
                     text: root.drive1_speed_text;
                     font-family: "Consolas";
-                    font-size: 10px;
+                    font-size: Theme.fs-sm;
                     font-weight: 700;
                     color: Theme.accent-blue;
                 }
@@ -115,9 +116,10 @@ export component TelemetryPanel inherits Rectangle {
                 height: 8px;
                 background: Theme.surface-dark;
                 border-radius: 2px;
+                clip: true;
                 Rectangle {
                     x: 0px;
-                    width: parent.width * root.drive1_load_pct;
+                    width: parent.width * Math.min(1.0, Math.max(0.0, root.drive1_load_pct));
                     height: parent.height;
                     background: Theme.accent-blue;
                     border-radius: 2px;
@@ -138,7 +140,7 @@ export component TelemetryPanel inherits Rectangle {
                 Text {
                     text: root.drive2_speed_text;
                     font-family: "Consolas";
-                    font-size: 10px;
+                    font-size: Theme.fs-sm;
                     font-weight: 700;
                     color: Theme.accent-purple;
                 }
@@ -148,9 +150,10 @@ export component TelemetryPanel inherits Rectangle {
                 height: 8px;
                 background: Theme.surface-dark;
                 border-radius: 2px;
+                clip: true;
                 Rectangle {
                     x: 0px;
-                    width: parent.width * root.drive2_load_pct;
+                    width: parent.width * Math.min(1.0, Math.max(0.0, root.drive2_load_pct));
                     height: parent.height;
                     background: Theme.accent-purple;
                     border-radius: 2px;
@@ -160,41 +163,40 @@ export component TelemetryPanel inherits Rectangle {
 
         // RAM Cache Metrics
         HorizontalLayout {
-            padding-top: 4px;
-            spacing: 16px;
+            spacing: Theme.space-lg;
             alignment: start;
 
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Theme.space-xs;
                 Text {
-                    text: root.is_ru ? "Попадания в RAM кэш:" : "RAM Cache Hit Rate:";
+                    text: @tr("RAM Cache Hit Rate:");
                     color: Theme.text-muted;
-                    font-size: 11px;
+                    font-size: Theme.fs-md;
                     vertical-alignment: center;
                 }
 
                 Text {
                     text: root.cache_hit_rate_text;
                     color: Theme.accent-emerald;
-                    font-size: 11px;
+                    font-size: Theme.fs-md;
                     font-weight: 700;
                     vertical-alignment: center;
                 }
             }
 
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Theme.space-xs;
                 Text {
-                    text: root.is_ru ? "Сэкономлено (LZ4/ATG):" : "Saved Space (LZ4/ATG):";
+                    text: @tr("Saved Space (LZ4/ATG):");
                     color: Theme.text-muted;
-                    font-size: 11px;
+                    font-size: Theme.fs-md;
                     vertical-alignment: center;
                 }
 
                 Text {
                     text: root.saved_space_text;
                     color: Theme.accent-cyan;
-                    font-size: 11px;
+                    font-size: Theme.fs-md;
                     font-weight: 700;
                     vertical-alignment: center;
                 }

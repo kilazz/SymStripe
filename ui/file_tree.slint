@@ -1,0 +1,73 @@
+﻿import { Theme } from "theme.slint";
+import { EmptyState } from "widgets.slint";
+import { ListView } from "std-widgets.slint";
+
+export component FileTreeView inherits Rectangle {
+    in property <[StandardListViewItem]> file_list;
+    in property <string> summary_text: "Ready for analysis.";
+    in property <bool> is_ru: false;
+
+    background: Theme.surface-dark;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-card;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            height: 30px;
+            background: Theme.surface-card;
+            border-radius: Theme.radius-md;
+            HorizontalLayout {
+                padding-left: Theme.space-md;
+                padding-right: Theme.space-md;
+                alignment: space-between;
+                Text {
+                    text: @tr("FILE TREE");
+                    font-size: Theme.fs-sm;
+                    font-weight: 800;
+                    color: Theme.accent-cyan;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: root.summary_text;
+                    font-family: "Consolas";
+                    font-size: Theme.fs-sm;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.canvas-bg;
+            border-radius: Theme.radius-md;
+
+            if root.file_list.length == 0: EmptyState {
+                title: @tr("📁 NO FILES ANALYZED");
+                subtitle: @tr("Select a folder on the left and run preview or striping to see file distribution.");
+            }
+
+            if root.file_list.length > 0: ListView {
+                for item in root.file_list: Rectangle {
+                    height: 22px;
+                    HorizontalLayout {
+                        padding-left: Theme.space-md;
+                        Text {
+                            text: item.text;
+                            font-family: "Consolas";
+                            font-size: Theme.fs-md;
+                            color: Theme.text-main;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -274,6 +274,7 @@ pub fn execute_striping(
     plan: SimulationPlan,
     keep_backup: bool,
     ue5_safe_mode: bool,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
     mut on_progress: impl FnMut(usize, usize, &str, f32),
 ) -> Result<usize> {
     for target in targets {
@@ -345,6 +346,12 @@ pub fn execute_striping(
             let target_root = &targets[target_idx - 1];
 
             for (f_path, size, _) in bucket {
+                if cancel
+                    .map(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+                    .unwrap_or(false)
+                {
+                    return Err(SymStripeError::Aborted);
+                }
                 let rel = match f_path.strip_prefix(src_path) {
                     Ok(r) => r,
                     Err(_) => continue,
@@ -379,7 +386,10 @@ pub fn execute_striping(
                     if progress_throttler.should_update() {
                         on_progress(current_file_idx, files_to_move, &filename, global_pct);
                     }
-                    true
+                    // Returning false aborts CopyFileExW for this file.
+                    !cancel
+                        .map(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+                        .unwrap_or(false)
                 };
 
                 let copy_res = platform_file_ops().copy_file_with_progress(
@@ -559,6 +569,7 @@ pub fn execute_striping(
 
 pub fn execute_revert(
     src_path: &Path,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
     mut on_progress: impl FnMut(usize, usize, f32),
 ) -> Result<usize> {
     let op_id = generate_op_id(src_path);
@@ -589,6 +600,12 @@ pub fn execute_revert(
             let total = manifest.files.len();
 
             while !manifest.files.is_empty() {
+                if cancel
+                    .map(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+                    .unwrap_or(false)
+                {
+                    return Err(SymStripeError::Aborted);
+                }
                 let entry = manifest.files.remove(0);
                 let link_path = src_path.join(&entry.rel_path);
                 let target_path = PathBuf::from(&entry.target_file_path);

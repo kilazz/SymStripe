@@ -43,6 +43,39 @@ export global Theme {
     out property <color> text-muted: #9CA3AF;
     out property <color> text-dim: #6B7280;
     out property <color> text-bright: #FFFFFF;
+
+    // Unified surface tokens for canvases / charts (replaces hardcoded hexes)
+    out property <color> canvas-bg: #101014;
+    out property <color> canvas-border: #24242E;
+    out property <color> canvas-deep: #111115;
+    out property <color> success: #34D399;
+    out property <color> success-bg: #064E3B;
+    out property <color> danger: #F87171;
+    out property <color> danger-bg: #450A0A;
+    out property <color> warn-amber: #F59E0B;
+    out property <color> active-text: #FFFFFF;
+    out property <color> on-accent-dark: #0F172A;
+
+    // Unified spacing tokens (use everywhere instead of magic numbers)
+    out property <length> space-xs: 4px;
+    out property <length> space-sm: 6px;
+    out property <length> space-md: 8px;
+    out property <length> space-lg: 12px;
+
+    // Unified corner radius + control heights
+    out property <length> radius-sm: 3px;
+    out property <length> radius-md: 4px;
+    out property <length> radius-lg: 6px;
+    out property <length> control-h: 28px;
+    out property <length> button-h: 32px;
+    out property <length> row-h: 28px;
+
+    // Unified font scale
+    out property <length> fs-xs: 9px;
+    out property <length> fs-sm: 10px;
+    out property <length> fs-md: 11px;
+    out property <length> fs-lg: 12px;
+    out property <length> fs-xl: 13px;
 }
 
 export component Card inherits Rectangle {
@@ -50,41 +83,43 @@ export component Card inherits Rectangle {
     in property <color> header-color: Theme.accent-blue;
 
     background: Theme.surface-card;
-    border-radius: 6px;
+    border-radius: Theme.radius-lg;
     border-width: 1px;
     border-color: Theme.border-card;
 
     VerticalLayout {
-        padding: 14px;
-        spacing: 10px;
+        padding: Theme.space-lg;
+        spacing: Theme.space-md;
         alignment: start;
 
         Text {
             text: root.title;
-            font-size: 12px;
+            font-size: Theme.fs-lg;
             font-weight: 700;
             color: root.header-color;
+            overflow: elide;
         }
 
         @children
     }
 }
 
+// Fixed height so the swatch and label share one baseline inside a 28px
+// legend lane. The swatch is wrapped in a centered layout because a
+// fixed-size child of a HorizontalLayout would sit at the top otherwise.
 export component LegendBadge inherits HorizontalLayout {
     in property <color> badge-color;
     in property <string> label;
 
+    height: 16px;
     spacing: 5px;
     alignment: center;
 
-    Rectangle {
-        width: 10px;
-        height: 14px;
-
+    VerticalLayout {
+        alignment: center;
         Rectangle {
-            y: 2px;
-            width: 10px;
-            height: 10px;
+            width: 12px;
+            height: 12px;
             border-radius: 2px;
             background: root.badge-color;
         }
@@ -93,8 +128,9 @@ export component LegendBadge inherits HorizontalLayout {
     Text {
         text: root.label;
         color: Theme.text-main;
-        font-size: 11px;
+        font-size: Theme.fs-md;
         vertical-alignment: center;
+        overflow: elide;
     }
 }
 
@@ -105,31 +141,55 @@ export component CustomButton {
     callback clicked;
 
     min-width: txt.min-width + 24px;
+    min-height: 28px;
     horizontal-stretch: 0;
 
     Rectangle {
         width: 100%;
         height: 100%;
-        background: !root.enabled ? #202124 : (ta.has-hover ? root.primary-color.brighter(12%) : root.primary-color);
-        border-radius: 4px;
+        background: !root.enabled ? Theme.surface-nested : (ta.has-hover ? root.primary-color.brighter(12%) : root.primary-color);
+        border-radius: Theme.radius-md;
         border-width: 1px;
-        border-color: !root.enabled ? #2b2d31 : root.primary-color.darker(10%);
+        border-color: !root.enabled ? Theme.border-subtle : root.primary-color.darker(10%);
 
         txt := Text {
             width: 100%;
             height: 100%;
             text: root.text;
-            color: !root.enabled ? #808080 : #ffffff;
-            font-size: 11px;
+            color: !root.enabled ? Theme.text-dim : Theme.active-text;
+            font-size: Theme.fs-md;
             font-weight: 700;
             horizontal-alignment: center;
             vertical-alignment: center;
+            overflow: elide;
         }
     }
 
     ta := TouchArea {
+        width: 100%;
+        height: 100%;
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.clicked(); }
+    }
+}
+
+export component ProgressBar inherits Rectangle {
+    in property <float> value: 0.0;
+    in property <color> fill-color: Theme.accent-emerald;
+
+    height: 6px;
+    background: Theme.surface-nested;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: Theme.border-card;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        width: parent.width * Math.min(1.0, Math.max(0.0, root.value));
+        height: parent.height;
+        background: root.fill-color;
+        border-radius: 3px;
     }
 }

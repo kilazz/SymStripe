@@ -1,0 +1,203 @@
+﻿import { Theme, CustomButton } from "theme.slint";
+
+export component TopHeader inherits Rectangle {
+    in property <bool> is_ru: false;
+    in-out property <int> active_locale_idx: 0;
+    in property <[string]> profile_names: ["Default Profile"];
+    in-out property <int> active_profile_idx: 0;
+
+    callback language_switched(string);
+    callback profile_selected(int);
+    callback create_profile();
+    callback delete_profile();
+
+    height: 44px;
+    background: Theme.surface-dark;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    HorizontalLayout {
+        padding-left: Theme.space-lg;
+        padding-right: Theme.space-lg;
+        spacing: Theme.space-md;
+        alignment: space-between;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: "SymStripe";
+                font-size: Theme.fs-xl;
+                font-weight: 800;
+                color: Theme.text-bright;
+            }
+
+            Text {
+                text: @tr("Parallel Storage Accelerator");
+                font-size: Theme.fs-xs;
+                color: Theme.accent-cyan;
+                overflow: elide;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            alignment: center;
+
+            // Profile selector: custom dark stepper instead of native white ComboBox
+            HorizontalLayout {
+                spacing: Theme.space-xs;
+                alignment: center;
+
+                Rectangle {
+                    width: 150px;
+                    height: Theme.control-h;
+                    background: Theme.surface-nested;
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px;
+                    border-color: Theme.border-card;
+
+                    HorizontalLayout {
+                        spacing: 2px;
+                        alignment: center;
+
+                        Text {
+                            text: "‹";
+                            width: 20px;
+                            font-size: Theme.fs-md;
+                            color: Theme.text-muted;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if root.profile_names.length > 0 {
+                                        root.active_profile_idx = Math.mod(root.active_profile_idx - 1, root.profile_names.length);
+                                        root.profile_selected(root.active_profile_idx);
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.profile_names.length > 0 && root.active_profile_idx >= 0 && root.active_profile_idx < root.profile_names.length ? root.profile_names[root.active_profile_idx] : "—";
+                            font-size: Theme.fs-md;
+                            font-weight: 700;
+                            color: Theme.text-bright;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        Text {
+                            text: "›";
+                            width: 20px;
+                            font-size: Theme.fs-md;
+                            color: Theme.text-muted;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if root.profile_names.length > 0 {
+                                        root.active_profile_idx = Math.mod(root.active_profile_idx + 1, root.profile_names.length);
+                                        root.profile_selected(root.active_profile_idx);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                CustomButton {
+                    width: 28px;
+                    height: Theme.control-h;
+                    text: "+";
+                    primary-color: Theme.accent-emerald;
+                    clicked => { root.create_profile(); }
+                }
+
+                CustomButton {
+                    width: 28px;
+                    height: Theme.control-h;
+                    text: "−";
+                    primary-color: Theme.surface-nested;
+                    enabled: root.profile_names.length > 1;
+                    clicked => { root.delete_profile(); }
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                height: 24px;
+                background: Theme.border-card;
+            }
+
+            // Language toggle: larger hit targets than raw Text
+            HorizontalLayout {
+                spacing: 2px;
+                alignment: center;
+
+                Rectangle {
+                    width: 38px;
+                    height: Theme.control-h;
+                    background: root.active_locale_idx == 0 ? Theme.accent-cyan : Theme.surface-nested;
+                    border-radius: Theme.radius-sm;
+                    Text {
+                        width: 100%;
+                        height: 100%;
+                        text: "EN";
+                        font-size: Theme.fs-md;
+                        font-weight: 800;
+                        color: root.active_locale_idx == 0 ? Theme.active-text : Theme.text-dim;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    en-touch := TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.active_locale_idx = 0;
+                            root.language_switched("en");
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 38px;
+                    height: Theme.control-h;
+                    background: root.active_locale_idx == 1 ? Theme.accent-cyan : Theme.surface-nested;
+                    border-radius: Theme.radius-sm;
+                    Text {
+                        width: 100%;
+                        height: 100%;
+                        text: "RU";
+                        font-size: Theme.fs-md;
+                        font-weight: 800;
+                        color: root.active_locale_idx == 1 ? Theme.active-text : Theme.text-dim;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.active_locale_idx = 1;
+                            root.language_switched("ru");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

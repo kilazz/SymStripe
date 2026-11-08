@@ -1,0 +1,68 @@
+import { Theme } from "theme.slint";
+
+export component StatusFooter inherits Rectangle {
+    in property <string> sys_service_status: "Active";
+    in property <string> sys_cpu_usage: "0.0%";
+    in property <string> sys_ram_usage: "0 MB";
+    in property <string> sys_uptime: "00:00:00";
+    in property <string> status_msg: "Ready";
+    in property <bool> status_is_error: false;
+
+    height: 28px;
+    background: Theme.canvas-bg;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: Theme.space-lg;
+            alignment: start;
+
+            Text {
+                text: "SymStripe Service: " + root.sys_service_status;
+                font-size: Theme.fs-sm;
+                font-weight: 800;
+                color: root.sys_service_status == "Active" ? Theme.success : Theme.danger;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: "CPU: " + root.sys_cpu_usage;
+                font-family: "Consolas";
+                font-size: Theme.fs-sm;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: "RAM: " + root.sys_ram_usage;
+                font-family: "Consolas";
+                font-size: Theme.fs-sm;
+                color: Theme.accent-cyan;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: "Uptime: " + root.sys_uptime;
+                font-family: "Consolas";
+                font-size: Theme.fs-sm;
+                color: Theme.text-dim;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.status_msg;
+            font-size: Theme.fs-sm;
+            font-weight: 700;
+            color: root.status_is_error ? Theme.danger : Theme.accent-emerald;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

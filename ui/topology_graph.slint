@@ -1,4 +1,6 @@
-import { Theme, CustomButton, LegendBadge } from "theme.slint";
+﻿import { Theme, CustomButton, LegendBadge } from "theme.slint";
+import { EmptyState } from "widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 
 export struct TopologyDiskUI {
     id: int,
@@ -31,37 +33,38 @@ export component TopologyGraph inherits Rectangle {
     callback vfs_clicked();
 
     background: Theme.surface-dark;
-    border-radius: 4px;
+    border-radius: Theme.radius-md;
 
     HorizontalLayout {
-        padding: 10px;
-        spacing: 10px;
+        padding: Theme.space-sm;
+        spacing: Theme.space-sm;
 
         // ==================== LEFT & CENTER: DATAFLOW PIPELINE ====================
         VerticalLayout {
             horizontal-stretch: 1;
-            spacing: 8px;
+            spacing: Theme.space-md;
 
             // Pipeline Header
             HorizontalLayout {
                 alignment: space-between;
                 Text {
-                    text: root.is_ru ? "ГРАФ ТОПОЛОГИИ ПОТОКОВ ДАННЫХ" : "TOPOLOGY DATAFLOW PIPELINE";
-                    font-size: 11px;
+                    text: @tr("TOPOLOGY DATAFLOW PIPELINE");
+                    font-size: Theme.fs-md;
                     font-weight: 800;
                     color: Theme.accent-cyan;
+                    overflow: elide;
                 }
 
                 HorizontalLayout {
-                    spacing: 12px;
+                    spacing: Theme.space-lg;
                     LegendBadge {
                         badge-color: Theme.accent-cyan;
-                        label: root.is_ru ? "Чтение (Read)" : "Read Stream";
+                        label: @tr("Read Stream");
                     }
 
                     LegendBadge {
                         badge-color: Theme.accent-amber;
-                        label: root.is_ru ? "Запись (Write)" : "Write Stream";
+                        label: @tr("Write Stream");
                     }
                 }
             }
@@ -69,130 +72,137 @@ export component TopologyGraph inherits Rectangle {
             // Visual Dataflow Canvas (Fluid Resizing)
             Rectangle {
                 vertical-stretch: 1;
-                background: #111115;
-                border-radius: 4px;
+                background: Theme.canvas-deep;
+                border-radius: Theme.radius-md;
                 border-width: 1px;
-                border-color: #23232c;
+                border-color: Theme.canvas-border;
 
-                HorizontalLayout {
-                    padding: 12px;
-                    spacing: 8px;
+                if root.disks.length == 0: EmptyState {
+                    title: @tr("💽 NO DISKS DETECTED");
+                    subtitle: @tr("Add pool members on the left to see the dataflow topology.");
+                }
+
+                if root.disks.length > 0: HorizontalLayout {
+                    padding: Theme.space-lg;
+                    spacing: Theme.space-md;
                     alignment: space-between;
 
-                    // 1. Physical Disks Column (Flexible Width)
-                    VerticalLayout {
+                    // 1. Physical Disks Column (scrollable for >6 disks)
+                    ScrollView {
                         min-width: 180px;
                         max-width: 260px;
                         horizontal-stretch: 1;
-                        spacing: 8px;
-                        alignment: center;
+                        VerticalLayout {
+                            spacing: Theme.space-md;
+                            for d in root.disks: Rectangle {
+                                height: 68px;
+                                background: root.selected_disk_idx == d.id ? #1c2230 : #17171d;
+                                border-radius: Theme.radius-md;
+                                border-width: 1px;
+                                border-color: root.selected_disk_idx == d.id ? Theme.accent-cyan : Theme.border-card;
 
-                        for d in root.disks: Rectangle {
-                            height: 68px;
-                            background: root.selected_disk_idx == d.id ? #1c2230 : #17171d;
-                            border-radius: 4px;
-                            border-width: 1px;
-                            border-color: root.selected_disk_idx == d.id ? Theme.accent-cyan : #2b2b36;
+                                HorizontalLayout {
+                                    padding: Theme.space-sm;
+                                    spacing: Theme.space-md;
 
-                            HorizontalLayout {
-                                padding: 6px;
-                                spacing: 8px;
+                                    // Icon Box
+                                    Rectangle {
+                                        width: 38px;
+                                        background: Theme.canvas-bg;
+                                        border-radius: Theme.radius-sm;
+                                        border-width: 1px;
+                                        border-color: Theme.canvas-border;
 
-                                // Icon Box
-                                Rectangle {
-                                    width: 38px;
-                                    background: #101014;
-                                    border-radius: 3px;
-                                    border-width: 1px;
-                                    border-color: #24242e;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 1px;
+                                            Text {
+                                                text: d.bus_type == "NVMe" ? "⚡" : (d.bus_type == "HDD" ? "💽" : "💾");
+                                                font-size: Theme.fs-xl;
+                                                horizontal-alignment: center;
+                                            }
 
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: 1px;
-                                        Text {
-                                            text: d.bus_type == "NVMe" ? "⚡" : (d.bus_type == "HDD" ? "💽" : "💾");
-                                            font-size: 13px;
-                                            horizontal-alignment: center;
-                                        }
-
-                                        Text {
-                                            text: "DISK " + (d.id + 1);
-                                            font-size: 7px;
-                                            font-weight: 800;
-                                            color: Theme.text-dim;
-                                            horizontal-alignment: center;
+                                            Text {
+                                                text: "DISK " + (d.id + 1);
+                                                font-size: 7px;
+                                                font-weight: 800;
+                                                color: Theme.text-dim;
+                                                horizontal-alignment: center;
+                                            }
                                         }
                                     }
-                                }
 
-                                // Details
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    spacing: 2px;
+                                    // Details
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 2px;
 
-                                    HorizontalLayout {
-                                        alignment: space-between;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            Text {
+                                                text: d.name;
+                                                font-size: Theme.fs-sm;
+                                                font-weight: 700;
+                                                color: Theme.text-bright;
+                                                overflow: elide;
+                                            }
+
+                                            Rectangle {
+                                                width: 6px;
+                                                height: 6px;
+                                                border-radius: 3px;
+                                                background: d.is_healthy ? Theme.success : Theme.primary;
+                                                y: 2px;
+                                            }
+                                        }
+
                                         Text {
-                                            text: d.name;
-                                            font-size: 10px;
-                                            font-weight: 700;
-                                            color: Theme.text-bright;
+                                            text: d.role;
+                                            font-size: Theme.fs-xs;
+                                            color: Theme.accent-blue;
                                             overflow: elide;
                                         }
 
-                                        Rectangle {
-                                            width: 6px;
-                                            height: 6px;
-                                            border-radius: 3px;
-                                            background: d.is_healthy ? #34D399 : #EF4444;
-                                            y: 2px;
-                                        }
-                                    }
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            Text {
+                                                text: d.capacity_total == "—" ? "—" : d.capacity_total + " (" + Math.round(d.used_pct * 100) + "%)";
+                                                font-size: Theme.fs-xs;
+                                                color: Theme.text-muted;
+                                            }
 
-                                    Text {
-                                        text: d.role;
-                                        font-size: 8px;
-                                        color: Theme.accent-blue;
-                                        overflow: elide;
-                                    }
-
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        Text {
-                                            text: d.capacity_total + " (" + Math.round(d.used_pct * 100) + "%)";
-                                            font-size: 8px;
-                                            color: Theme.text-muted;
-                                        }
-
-                                        Text {
-                                            text: d.read_speed;
-                                            font-family: "Consolas";
-                                            font-size: 9px;
-                                            font-weight: 700;
-                                            color: Theme.accent-cyan;
+                                            Text {
+                                                text: d.read_speed;
+                                                font-family: "Consolas";
+                                                font-size: Theme.fs-xs;
+                                                font-weight: 700;
+                                                color: Theme.accent-cyan;
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            TouchArea {
-                                clicked => { root.disk_selected(d.id); }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.disk_selected(d.id); }
+                                }
                             }
                         }
                     }
 
-                    // 2. Center Dataflow Streams
+                    // 2. Center Dataflow Streams (rows match disk card height so
+                    // each stream aligns 1:1 with its disk instead of floating)
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
-                        spacing: 20px;
+                        spacing: Theme.space-md;
 
                         for d in root.disks: Rectangle {
-                            height: 24px;
+                            height: 68px;
                             HorizontalLayout {
                                 alignment: center;
-                                spacing: 6px;
+                                spacing: Theme.space-sm;
 
                                 Rectangle {
                                     horizontal-stretch: 1;
@@ -204,7 +214,7 @@ export component TopologyGraph inherits Rectangle {
                                 Rectangle {
                                     height: 18px;
                                     background: #181c24;
-                                    border-radius: 3px;
+                                    border-radius: Theme.radius-sm;
                                     border-width: 1px;
                                     border-color: Theme.accent-cyan;
                                     HorizontalLayout {
@@ -214,7 +224,7 @@ export component TopologyGraph inherits Rectangle {
                                         Text {
                                             text: d.stream_read_speed;
                                             font-family: "Consolas";
-                                            font-size: 8px;
+                                            font-size: Theme.fs-xs;
                                             font-weight: 800;
                                             color: Theme.accent-cyan;
                                             vertical-alignment: center;
@@ -242,22 +252,22 @@ export component TopologyGraph inherits Rectangle {
                         Rectangle {
                             height: 110px;
                             background: #141b26;
-                            border-radius: 6px;
+                            border-radius: Theme.radius-lg;
                             border-width: 2px;
                             border-color: Theme.accent-blue;
 
                             VerticalLayout {
-                                padding: 10px;
+                                padding: Theme.space-sm;
                                 spacing: 5px;
                                 alignment: center;
 
                                 HorizontalLayout {
-                                    spacing: 8px;
+                                    spacing: Theme.space-md;
                                     Rectangle {
                                         width: 32px;
                                         height: 32px;
                                         background: #0f2744;
-                                        border-radius: 4px;
+                                        border-radius: Theme.radius-md;
                                         Text {
                                             text: "💽";
                                             font-size: 16px;
@@ -270,14 +280,14 @@ export component TopologyGraph inherits Rectangle {
                                         alignment: center;
                                         Text {
                                             text: root.vfs_drive_letter + " VFS POOL";
-                                            font-size: 11px;
+                                            font-size: Theme.fs-md;
                                             font-weight: 800;
                                             color: Theme.text-bright;
                                         }
 
                                         Text {
                                             text: "SYMSTRIPE ARRAY";
-                                            font-size: 8px;
+                                            font-size: Theme.fs-xs;
                                             font-weight: 700;
                                             color: Theme.accent-cyan;
                                         }
@@ -288,14 +298,14 @@ export component TopologyGraph inherits Rectangle {
                                     alignment: space-between;
                                     Text {
                                         text: root.vfs_total_capacity + " Total";
-                                        font-size: 10px;
+                                        font-size: Theme.fs-sm;
                                         font-weight: 700;
                                         color: Theme.text-main;
                                     }
 
                                     Text {
                                         text: root.vfs_free_capacity + " Free";
-                                        font-size: 9px;
+                                        font-size: Theme.fs-xs;
                                         color: Theme.accent-emerald;
                                     }
                                 }
@@ -303,15 +313,15 @@ export component TopologyGraph inherits Rectangle {
                                 Rectangle {
                                     height: 20px;
                                     background: #0d121a;
-                                    border-radius: 3px;
+                                    border-radius: Theme.radius-sm;
                                     HorizontalLayout {
-                                        padding-left: 6px;
-                                        padding-right: 6px;
+                                        padding-left: Theme.space-sm;
+                                        padding-right: Theme.space-sm;
                                         alignment: space-between;
                                         Text {
                                             text: "Agg R: " + root.vfs_agg_read_speed;
                                             font-family: "Consolas";
-                                            font-size: 9px;
+                                            font-size: Theme.fs-xs;
                                             font-weight: 700;
                                             color: Theme.accent-cyan;
                                             vertical-alignment: center;
@@ -320,7 +330,7 @@ export component TopologyGraph inherits Rectangle {
                                         Text {
                                             text: "Agg W: " + root.vfs_agg_write_speed;
                                             font-family: "Consolas";
-                                            font-size: 9px;
+                                            font-size: Theme.fs-xs;
                                             font-weight: 700;
                                             color: Theme.accent-amber;
                                             vertical-alignment: center;
@@ -330,6 +340,7 @@ export component TopologyGraph inherits Rectangle {
                             }
 
                             TouchArea {
+                                mouse-cursor: pointer;
                                 clicked => { root.vfs_clicked(); }
                             }
                         }
@@ -343,133 +354,142 @@ export component TopologyGraph inherits Rectangle {
             min-width: 160px;
             max-width: 210px;
             background: Theme.surface-card;
-            border-radius: 4px;
+            border-radius: Theme.radius-md;
             border-width: 1px;
             border-color: Theme.border-card;
 
-            VerticalLayout {
-                padding: 10px;
-                spacing: 8px;
-
-                Text {
-                    text: root.is_ru ? "ПАНЕЛЬ ИНСПЕКТОРА" : "DETAILS PANEL";
-                    font-size: 9px;
-                    font-weight: 800;
-                    color: Theme.accent-blue;
-                }
-
-                if root.disks.length > 0 && root.selected_disk_idx < root.disks.length: VerticalLayout {
-                    spacing: 7px;
+            ScrollView {
+                VerticalLayout {
+                    padding: Theme.space-sm;
+                    spacing: Theme.space-md;
+                    alignment: start;
 
                     Text {
-                        text: root.disks[root.selected_disk_idx].name;
-                        font-size: 11px;
+                        text: @tr("DETAILS PANEL");
+                        font-size: Theme.fs-xs;
                         font-weight: 800;
-                        color: Theme.text-bright;
-                        overflow: elide;
+                        color: Theme.accent-blue;
                     }
 
-                    Rectangle {
-                        height: 1px;
-                        background: Theme.border-subtle;
+                    if root.disks.length == 0: Text {
+                        text: @tr("No active disks.");
+                        font-size: Theme.fs-sm;
+                        color: Theme.text-dim;
                     }
 
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text {
-                            text: root.is_ru ? "Емкость:" : "Capacity:";
-                            font-size: 9px;
-                            color: Theme.text-dim;
-                        }
+                    if root.disks.length > 0 && root.selected_disk_idx >= 0 && root.selected_disk_idx < root.disks.length: VerticalLayout {
+                        spacing: 7px;
 
                         Text {
-                            text: root.disks[root.selected_disk_idx].capacity_total;
-                            font-size: 9px;
-                            font-weight: 700;
-                            color: Theme.text-main;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text {
-                            text: root.is_ru ? "Температура:" : "Temp:";
-                            font-size: 9px;
-                            color: Theme.text-dim;
-                        }
-
-                        Text {
-                            text: root.disks[root.selected_disk_idx].temp_c;
-                            font-size: 9px;
+                            text: root.disks[root.selected_disk_idx].name;
+                            font-size: Theme.fs-md;
                             font-weight: 800;
-                            color: #34d399;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text {
-                            text: root.is_ru ? "Здоровье:" : "Health:";
-                            font-size: 9px;
-                            color: Theme.text-dim;
-                        }
-
-                        Text {
-                            text: "❤️ " + root.disks[root.selected_disk_idx].health_status;
-                            font-size: 9px;
-                            font-weight: 700;
-                            color: #34d399;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text {
-                            text: root.is_ru ? "Роль:" : "Role:";
-                            font-size: 9px;
-                            color: Theme.text-dim;
-                        }
-
-                        Text {
-                            text: root.disks[root.selected_disk_idx].role;
-                            font-size: 9px;
-                            color: Theme.accent-cyan;
+                            color: Theme.text-bright;
                             overflow: elide;
                         }
-                    }
 
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text {
-                            text: "S.M.A.R.T.:";
-                            font-size: 9px;
-                            color: Theme.text-dim;
+                        Rectangle {
+                            height: 1px;
+                            background: Theme.border-subtle;
                         }
 
-                        Text {
-                            text: root.disks[root.selected_disk_idx].is_healthy ? "OK" : "ALERT";
-                            font-size: 9px;
-                            font-weight: 800;
-                            color: root.disks[root.selected_disk_idx].is_healthy ? #34d399 : #f87171;
-                        }
-                    }
-
-                    if root.is_ue_mode: Rectangle {
-                        height: 20px;
-                        background: #0f2744;
-                        border-radius: 3px;
-                        border-width: 1px;
-                        border-color: Theme.accent-blue;
                         HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
-                            alignment: center;
+                            alignment: space-between;
                             Text {
-                                text: root.is_ru ? "🛡️ UE5 IoStore Safe Mode" : "🛡️ UE5 IoStore Safe Mode";
-                                font-size: 8px;
+                                text: @tr("Capacity:");
+                                font-size: Theme.fs-xs;
+                                color: Theme.text-dim;
+                            }
+
+                            Text {
+                                text: root.disks[root.selected_disk_idx].capacity_total;
+                                font-size: Theme.fs-xs;
                                 font-weight: 700;
+                                color: Theme.text-main;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: @tr("Temp:");
+                                font-size: Theme.fs-xs;
+                                color: Theme.text-dim;
+                            }
+
+                            Text {
+                                text: root.disks[root.selected_disk_idx].temp_c;
+                                font-size: Theme.fs-xs;
+                                font-weight: 800;
+                                color: Theme.success;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: @tr("Health:");
+                                font-size: Theme.fs-xs;
+                                color: Theme.text-dim;
+                            }
+
+                            Text {
+                                text: "❤️ " + root.disks[root.selected_disk_idx].health_status;
+                                font-size: Theme.fs-xs;
+                                font-weight: 700;
+                                color: Theme.success;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: @tr("Role:");
+                                font-size: Theme.fs-xs;
+                                color: Theme.text-dim;
+                            }
+
+                            Text {
+                                text: root.disks[root.selected_disk_idx].role;
+                                font-size: Theme.fs-xs;
                                 color: Theme.accent-cyan;
-                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: "S.M.A.R.T.:";
+                                font-size: Theme.fs-xs;
+                                color: Theme.text-dim;
+                            }
+
+                            Text {
+                                text: root.disks[root.selected_disk_idx].is_healthy ? "OK" : "ALERT";
+                                font-size: Theme.fs-xs;
+                                font-weight: 800;
+                                color: root.disks[root.selected_disk_idx].is_healthy ? Theme.success : Theme.danger;
+                            }
+                        }
+
+                        if root.is_ue_mode: Rectangle {
+                            height: 20px;
+                            background: #0f2744;
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: Theme.accent-blue;
+                            HorizontalLayout {
+                                padding-left: Theme.space-sm;
+                                padding-right: Theme.space-sm;
+                                alignment: center;
+                                Text {
+                                    text: @tr("🛡️ UE5 IoStore Safe Mode");
+                                    font-size: Theme.fs-xs;
+                                    font-weight: 700;
+                                    color: Theme.accent-cyan;
+                                    vertical-alignment: center;
+                                }
                             }
                         }
                     }

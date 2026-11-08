@@ -162,12 +162,27 @@
         "interrupted_ops": "ВНИМАНИЕ: Обнаружено {count} прерванных операций от предыдущего запуска.\n  {ops}\n  Используйте --list-interrupted или --recover для подробностей.\n"
     },
     "cli": {
-        "apply_striping_usage": "Usage: SymStripe --apply-striping <source_path> <target_path1> [target_path2] ...\nExample: SymStripe --apply-striping C:\\Games D:\\Games E:\\Games",
-        "source_not_exists": "Error: Source directory does not exist: {path}",
-        "no_files_criteria": "No files matching criteria found for striping.",
-        "striping_start": "Starting headless striping operation...\n   Source: {src}\n   Targets: {targets:?}",
-        "plan": "Plan: {count} files, {gb:.2} GB total",
-        "striping_progress": "   [{curr}/{total}] {name} ({pct:.0}%)",
-        "striping_done": "Striping complete! {count} file(s) relocated."
+        "apply_striping_usage": "Использование: SymStripe --apply-striping <source_path> <target_path1> [target_path2] ...\nПример: SymStripe --apply-striping C:\\Games D:\\Games E:\\Games",
+        "apply_striping_example": "Пример: SymStripe --apply-striping C:\\Games D:\\Games E:\\Games",
+        "source_not_exists": "Ошибка: исходный каталог не существует: {path}",
+        "no_files_criteria": "Файлы, соответствующие критериям стриппинга, не найдены.",
+        "striping_start": "Запуск операции стриппинга без интерфейса...",
+        "source": "   Источник: {path}",
+        "targets": "   Цели: {targets}",
+        "plan": "План: {count} файлов, {gb} ГБ всего",
+        "striping_progress": "   [{curr}/{total}] {name} ({pct}%)",
+        "striping_done": "Стриппинг завершён! Перемещено {count} файлов.",
+        "service_installed": "Фоновая служба установлена.",
+        "service_auto_start": "Служба будет автоматически запускаться с Windows.",
+        "service_uninstalled": "Фоновая служба удалена.",
+        "service_not_available": "Управление фоновой службой недоступно на этой платформе.",
+        "no_interrupted_ops": "Прерванных операций не найдено.",
+        "interrupted_ops_header": "Прерванные операции:",
+        "no_interrupted_to_recover": "Прерванных операций для восстановления нет.",
+        "interrupted_found": "Найдено прерванных операций для восстановления: {count}",
+        "linux_mode": "SymStripe CLI (без интерфейса). GUI доступен только на Windows.",
+        "no_gui": "Интерфейс недоступен на этой платформе.",
+        "use_cli": "Используйте 'SymStripe --help' для списка команд.",
+        "ready": "SymStripe готов."
     }
 }

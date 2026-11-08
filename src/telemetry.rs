@@ -308,24 +308,33 @@ pub fn init_tray_and_telemetry(
                     let prof_idx = st.config.active_profile_index;
                     let prof = &st.config.profiles[prof_idx];
                     let mut topology_items = Vec::new();
+                    let mut pool_total_b: u64 = 0;
+                    let mut pool_free_b: u64 = 0;
 
                     let members = &prof.pool_members;
                     if !members.is_empty() {
                         for (idx, member_path_str) in members.iter().enumerate() {
                             let p = Path::new(member_path_str);
                             let bus = platform_file_ops().get_path_bus_type(p);
-                            let (free_b, total_b) =
-                                platform_file_ops().get_disk_space(p).unwrap_or((0, 1));
-                            let used_pct = ((total_b.saturating_sub(free_b)) as f32
-                                / total_b.max(1) as f32)
-                                .clamp(0.0, 1.0);
-
-                            let total_gb = total_b as f64 / 1_073_741_824.0;
-                            let cap_str = if total_gb >= 1024.0 {
-                                format!("{:.1} TB", total_gb / 1024.0)
-                            } else {
-                                format!("{:.0} GB", total_gb)
-                            };
+                            // Unknown space is shown as "—" instead of fake "0 GB (100%)".
+                            let (cap_str, used_pct, space_known) =
+                                match platform_file_ops().get_disk_space(p) {
+                                    Some((free_b, total_b)) if total_b > 0 => {
+                                        pool_total_b += total_b;
+                                        pool_free_b += free_b;
+                                        let used = ((total_b.saturating_sub(free_b)) as f32
+                                            / total_b as f32)
+                                            .clamp(0.0, 1.0);
+                                        let total_gb = total_b as f64 / 1_073_741_824.0;
+                                        let cap = if total_gb >= 1024.0 {
+                                            format!("{:.1} TB", total_gb / 1024.0)
+                                        } else {
+                                            format!("{:.0} GB", total_gb)
+                                        };
+                                        (cap, used, true)
+                                    }
+                                    _ => ("—".to_string(), 0.0, false),
+                                };
 
                             let read_spd = speeds.get(idx).copied().unwrap_or(0.0);
                             let read_str = format!("{:.1} MB/s", read_spd);
@@ -338,7 +347,12 @@ pub fn init_tray_and_telemetry(
                                 "Archival Pool".to_string()
                             };
 
-                            let temp_str = format!("{}°C", 32 + (idx as u32 * 2));
+                            // Temperature/health come from S.M.A.R.T.; until the disk
+                            // rows are joined with the diagnostics scan they stay unknown
+                            // instead of the previous hardcoded 32..38°C / "Healthy".
+                            let _ = space_known;
+                            let (temp_str, health_str, healthy) =
+                                ("—".to_string(), "Unknown".to_string(), false);
 
                             topology_items.push(TopologyDiskUI {
                                 id: idx as i32,
@@ -348,12 +362,12 @@ pub fn init_tray_and_telemetry(
                                 capacity_total: cap_str.into(),
                                 used_pct,
                                 read_speed: read_str.clone().into(),
-                                write_speed: "0.0 MB/s".into(),
+                                write_speed: "—".into(),
                                 temp_c: temp_str.into(),
-                                health_status: "Healthy".into(),
-                                is_healthy: true,
+                                health_status: health_str.into(),
+                                is_healthy: healthy,
                                 stream_read_speed: read_str.into(),
-                                stream_write_speed: "0.0 MB/s".into(),
+                                stream_write_speed: "—".into(),
                             });
                         }
                     } else {
@@ -389,15 +403,36 @@ pub fn init_tray_and_telemetry(
                                 capacity_total: cap_str.into(),
                                 used_pct,
                                 read_speed: "0.0 MB/s".into(),
-                                write_speed: "0.0 MB/s".into(),
-                                temp_c: format!("{}°C", 33 + idx as u32).into(),
-                                health_status: "Healthy".into(),
-                                is_healthy: true,
+                                write_speed: "—".into(),
+                                temp_c: "—".into(),
+                                health_status: "Unknown".into(),
+                                is_healthy: false,
                                 stream_read_speed: "0.0 MB/s".into(),
-                                stream_write_speed: "0.0 MB/s".into(),
+                                stream_write_speed: "—".into(),
                             });
                         }
                     }
+
+                    let format_cap = |b: u64| {
+                        let gb = b as f64 / 1_073_741_824.0;
+                        if gb >= 1024.0 {
+                            format!("{:.1} TB", gb / 1024.0)
+                        } else {
+                            format!("{:.0} GB", gb)
+                        }
+                    };
+                    let (vfs_total_str, vfs_free_str) = if pool_total_b > 0 {
+                        (format_cap(pool_total_b), format_cap(pool_free_b))
+                    } else {
+                        ("—".to_string(), "—".to_string())
+                    };
+                    let next_selected: i32 = if topology_items.is_empty() {
+                        0
+                    } else {
+                        st.selected_disk_idx
+                            .clamp(0, (topology_items.len() - 1) as i32)
+                    };
+                    st.selected_disk_idx = next_selected;
 
                     g_update = Some((
                         graph_data,
@@ -408,6 +443,9 @@ pub fn init_tray_and_telemetry(
                         p99_lat,
                         p999_lat,
                         topology_items,
+                        vfs_total_str,
+                        vfs_free_str,
+                        next_selected,
                     ));
 
                     accum_bytes = [0; MAX_TRACKED_DRIVES];
@@ -496,6 +534,9 @@ pub fn init_tray_and_telemetry(
                     p99_lat,
                     p999_lat,
                     topo_disks,
+                    vfs_total,
+                    vfs_free,
+                    next_selected,
                 )) = stats_graph
                 {
                     ui.set_graph_data(ModelRc::new(VecModel::from(g_data)));
@@ -508,6 +549,11 @@ pub fn init_tray_and_telemetry(
                     ui.set_perf_p999_latency_text(format!("{:.1} ms", p999_lat as f32).into());
 
                     ui.set_topology_disks(ModelRc::new(VecModel::from(topo_disks)));
+                    ui.set_vfs_agg_read_speed(format!("{:.1} MB/s", win_peak).into());
+                    ui.set_vfs_agg_write_speed("—".into());
+                    ui.set_vfs_total_capacity(vfs_total.into());
+                    ui.set_vfs_free_capacity(vfs_free.into());
+                    ui.set_selected_disk_idx(next_selected);
                 }
             });
         }

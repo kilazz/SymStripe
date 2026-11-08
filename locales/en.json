@@ -163,11 +163,26 @@
     },
     "cli": {
         "apply_striping_usage": "Usage: SymStripe --apply-striping <source_path> <target_path1> [target_path2] ...\nExample: SymStripe --apply-striping C:\\Games D:\\Games E:\\Games",
+        "apply_striping_example": "Example: SymStripe --apply-striping C:\\Games D:\\Games E:\\Games",
         "source_not_exists": "Error: Source directory does not exist: {path}",
         "no_files_criteria": "No files matching criteria found for striping.",
-        "striping_start": "Starting headless striping operation...\n   Source: {src}\n   Targets: {targets:?}",
-        "plan": "Plan: {count} files, {gb:.2} GB total",
-        "striping_progress": "   [{curr}/{total}] {name} ({pct:.0}%)",
-        "striping_done": "Striping complete! {count} file(s) relocated."
+        "striping_start": "Starting headless striping operation...",
+        "source": "   Source: {path}",
+        "targets": "   Targets: {targets}",
+        "plan": "Plan: {count} files, {gb} GB total",
+        "striping_progress": "   [{curr}/{total}] {name} ({pct}%)",
+        "striping_done": "Striping complete! {count} file(s) relocated.",
+        "service_installed": "Background service installed.",
+        "service_auto_start": "Service will start automatically with Windows.",
+        "service_uninstalled": "Background service uninstalled.",
+        "service_not_available": "Background service management is not available on this platform.",
+        "no_interrupted_ops": "No interrupted operations found.",
+        "interrupted_ops_header": "Interrupted operations:",
+        "no_interrupted_to_recover": "No interrupted operations to recover.",
+        "interrupted_found": "Found {count} interrupted operation(s) to recover.",
+        "linux_mode": "SymStripe CLI mode (headless). GUI is only available on Windows.",
+        "no_gui": "No GUI available on this platform.",
+        "use_cli": "Use 'SymStripe --help' for available commands.",
+        "ready": "SymStripe is ready."
     }
 }

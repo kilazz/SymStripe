@@ -1,7 +1,7 @@
 use crate::benchmark::{run_benchmark_test, run_vfs_benchmark};
 use crate::locale::{t, tf};
 use crate::platform::platform_file_ops;
-use crate::ui::helpers::{append_log, try_start_task, update_status};
+use crate::ui::helpers::{TaskKind, append_log, spawn_job, update_status};
 use crate::{AppState, AppWindow, SmartDiskUI, VolumeDiagUI};
 use parking_lot::Mutex;
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -44,10 +44,7 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             let _ = stdin.write_all(report.as_bytes());
         }
 
-        let w = weak.clone();
-        let _ = weak.upgrade_in_event_loop(move |_ui| {
-            append_log(&w, &t("ui.ai_report_copied"));
-        });
+        append_log(&weak, &t("ui.ai_report_copied"));
     });
 
     let state_arc = state.clone();
@@ -80,341 +77,383 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
     app.on_run_benchmark(move || {
         let st_lock = state_arc.clone();
 
-        try_start_task(weak.clone(), "Hardware Benchmark", move |w| {
-            let (src_dir, targets, mode_str, vfs_mount) = {
-                let st = st_lock.lock();
-                let idx = st.config.active_profile_index;
-                let prof = &st.config.profiles[idx];
+        spawn_job(
+            TaskKind::Benchmark,
+            "Hardware Benchmark",
+            weak.clone(),
+            move |w, token| {
+                if token.is_cancelled() {
+                    return;
+                }
+                let (src_dir, targets, mode_str, vfs_mount) = {
+                    let st = st_lock.lock();
+                    let idx = st.config.active_profile_index;
+                    let prof = &st.config.profiles[idx];
 
-                let mount = if prof.mode_idx == 1 && st.pool_session.is_some() {
-                    Some(prof.pool_mount_point.clone())
-                } else {
-                    None
+                    let mount = if prof.mode_idx == 1 && st.pool_session.is_some() {
+                        Some(prof.pool_mount_point.clone())
+                    } else {
+                        None
+                    };
+
+                    if prof.mode_idx == 0 {
+                        (
+                            prof.primary_path.clone(),
+                            prof.secondary_targets
+                                .iter()
+                                .map(PathBuf::from)
+                                .collect::<Vec<_>>(),
+                            "In-Place Optimizer".to_string(),
+                            mount,
+                        )
+                    } else {
+                        let members: Vec<PathBuf> =
+                            prof.pool_members.iter().map(PathBuf::from).collect();
+                        let src = members
+                            .first()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .unwrap_or_default();
+                        let tgts = if members.len() > 1 {
+                            members[1..].to_vec()
+                        } else {
+                            Vec::new()
+                        };
+                        (src, tgts, "Virtual Storage Pool".to_string(), mount)
+                    }
                 };
 
-                if prof.mode_idx == 0 {
-                    (
-                        prof.primary_path.clone(),
-                        prof.secondary_targets
-                            .iter()
-                            .map(PathBuf::from)
-                            .collect::<Vec<_>>(),
-                        "In-Place Optimizer".to_string(),
-                        mount,
-                    )
-                } else {
-                    let members: Vec<PathBuf> =
-                        prof.pool_members.iter().map(PathBuf::from).collect();
-                    let src = members
-                        .first()
-                        .map(|p| p.to_string_lossy().to_string())
-                        .unwrap_or_default();
-                    let tgts = if members.len() > 1 {
-                        members[1..].to_vec()
-                    } else {
-                        Vec::new()
-                    };
-                    (src, tgts, "Virtual Storage Pool".to_string(), mount)
+                if src_dir.is_empty() || targets.is_empty() {
+                    append_log(
+                        &w,
+                        &format!(
+                            "Error: [{}] requires at least 2 distinct drive locations.",
+                            mode_str
+                        ),
+                    );
+                    return;
                 }
-            };
 
-            if src_dir.is_empty() || targets.is_empty() {
+                let total_drives = 1 + targets.len();
                 append_log(
                     &w,
-                    &format!(
-                        "Error: [{}] requires at least 2 distinct drive locations.",
-                        mode_str
+                    &tf(
+                        "benchmark.starting",
+                        &[("drives", &total_drives.to_string()), ("mode", &mode_str)],
                     ),
                 );
-                return;
-            }
+                update_status(&w, &t("benchmark.profiling_ram"));
 
-            let total_drives = 1 + targets.len();
-            append_log(
-                &w,
-                &tf(
-                    "benchmark.starting",
-                    &[("drives", &total_drives.to_string()), ("mode", &mode_str)],
-                ),
-            );
-            update_status(&w, &t("benchmark.profiling_ram"));
+                if token.is_cancelled() {
+                    let _ = w.upgrade_in_event_loop(|ui| {
+                        ui.set_is_processing(false);
+                    });
+                    return;
+                }
 
-            let _ = w.upgrade_in_event_loop(|ui| {
-                ui.set_is_processing(true);
-                ui.set_progress(0.2);
-            });
+                let _ = w.upgrade_in_event_loop(|ui| {
+                    ui.set_is_processing(true);
+                    ui.set_progress(0.2);
+                });
 
-            match run_benchmark_test(Path::new(&src_dir), &targets) {
-                Ok(res) => {
-                    append_log(&w, &t("benchmark.hw_bus_limits"));
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.ram_bandwidth",
-                            &[("gb", &format!("{:.1}", res.ram_bandwidth_gbs))],
-                        ),
-                    );
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.cold_io",
-                            &[
-                                ("bus", &res.bus_label),
-                                ("mb", &format!("{:.1}", res.disk_cold_mbs)),
-                            ],
-                        ),
-                    );
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.warm_io",
-                            &[
-                                ("bus", &res.bus_label),
-                                ("mb", &format!("{:.1}", res.disk_warm_mbs)),
-                            ],
-                        ),
-                    );
+                if token.is_cancelled() {
+                    let _ = w.upgrade_in_event_loop(|ui| {
+                        ui.set_is_processing(false);
+                    });
+                    append_log(&w, "Benchmark cancelled by user.");
+                    return;
+                }
 
-                    append_log(&w, &t("benchmark.concurrent_read_hdr"));
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.single_drive",
-                            &[("mb", &format!("{:.1}", res.single_speed_mbs))],
-                        ),
-                    );
-                    for (d_idx, spd) in res.per_drive_speeds_mbs.iter().enumerate() {
+                match run_benchmark_test(Path::new(&src_dir), &targets) {
+                    Ok(res) => {
+                        append_log(&w, &t("benchmark.hw_bus_limits"));
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.drive_speed",
+                                "benchmark.ram_bandwidth",
+                                &[("gb", &format!("{:.1}", res.ram_bandwidth_gbs))],
+                            ),
+                        );
+                        append_log(
+                            &w,
+                            &tf(
+                                "benchmark.cold_io",
                                 &[
-                                    ("drive", &(d_idx + 1).to_string()),
-                                    ("mb", &format!("{:.1}", spd)),
+                                    ("bus", &res.bus_label),
+                                    ("mb", &format!("{:.1}", res.disk_cold_mbs)),
                                 ],
                             ),
                         );
-                    }
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.multi_drive",
-                            &[
-                                ("drives", &res.drives_tested.to_string()),
-                                ("mb", &format!("{:.1}", res.parallel_speed_mbs)),
-                            ],
-                        ),
-                    );
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.measured_boost",
-                            &[("boost", &format!("{:+.1}", res.boost_percentage))],
-                        ),
-                    );
+                        append_log(
+                            &w,
+                            &tf(
+                                "benchmark.warm_io",
+                                &[
+                                    ("bus", &res.bus_label),
+                                    ("mb", &format!("{:.1}", res.disk_warm_mbs)),
+                                ],
+                            ),
+                        );
 
-                    append_log(&w, &t("benchmark.streaming_hdr"));
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.streaming_iops",
-                            &[("iops", &format!("{:.1}", res.streaming_iops))],
-                        ),
-                    );
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.streaming_tput",
-                            &[("mb", &format!("{:.1}", res.streaming_throughput_mbs))],
-                        ),
-                    );
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.streaming_lat",
-                            &[("lat", &format!("{:.2}", res.avg_latency_ms))],
-                        ),
-                    );
-                    append_log(
-                        &w,
-                        &tf(
-                            "benchmark.streaming_stalls",
-                            &[("stalls", &res.streaming_stalls.to_string())],
-                        ),
-                    );
-
-                    if let Some(mount_path) = vfs_mount {
-                        append_log(&w, " ");
-                        append_log(&w, &t("benchmark.vfs_bench_hdr"));
-                        update_status(&w, "Profiling VFS RAM Cache & Async IoEngine...");
-
-                        let v_path =
-                            PathBuf::from(format!("{}\\", mount_path.trim_end_matches('\\')));
-
-                        if let Ok(vfs_res) = run_vfs_benchmark(&v_path) {
+                        append_log(&w, &t("benchmark.concurrent_read_hdr"));
+                        append_log(
+                            &w,
+                            &tf(
+                                "benchmark.single_drive",
+                                &[("mb", &format!("{:.1}", res.single_speed_mbs))],
+                            ),
+                        );
+                        for (d_idx, spd) in res.per_drive_speeds_mbs.iter().enumerate() {
                             append_log(
                                 &w,
                                 &tf(
-                                    "benchmark.vfs_seq",
-                                    &[("mb", &format!("{:.1}", vfs_res.seq_read_mbs))],
-                                ),
-                            );
-                            append_log(
-                                &w,
-                                &tf(
-                                    "benchmark.vfs_iops",
-                                    &[("iops", &format!("{:.1}", vfs_res.streaming_iops))],
-                                ),
-                            );
-                            append_log(
-                                &w,
-                                &tf(
-                                    "benchmark.vfs_tput",
-                                    &[("mb", &format!("{:.1}", vfs_res.streaming_throughput_mbs))],
-                                ),
-                            );
-                            append_log(
-                                &w,
-                                &tf(
-                                    "benchmark.vfs_lat",
-                                    &[("lat", &format!("{:.2}", vfs_res.avg_latency_ms))],
-                                ),
-                            );
-                            append_log(
-                                &w,
-                                &tf(
-                                    "benchmark.vfs_stalls",
-                                    &[("stalls", &vfs_res.stalls.to_string())],
-                                ),
-                            );
-
-                            let hw_iops = res.streaming_iops.max(1.0);
-                            let vfs_boost = ((vfs_res.streaming_iops - hw_iops) / hw_iops) * 100.0;
-                            append_log(
-                                &w,
-                                &tf(
-                                    "benchmark.vfs_boost",
-                                    &[("boost", &format!("{:+.1}", vfs_boost))],
+                                    "benchmark.drive_speed",
+                                    &[
+                                        ("drive", &(d_idx + 1).to_string()),
+                                        ("mb", &format!("{:.1}", spd)),
+                                    ],
                                 ),
                             );
                         }
+                        append_log(
+                            &w,
+                            &tf(
+                                "benchmark.multi_drive",
+                                &[
+                                    ("drives", &res.drives_tested.to_string()),
+                                    ("mb", &format!("{:.1}", res.parallel_speed_mbs)),
+                                ],
+                            ),
+                        );
+                        append_log(
+                            &w,
+                            &tf(
+                                "benchmark.measured_boost",
+                                &[("boost", &format!("{:+.1}", res.boost_percentage))],
+                            ),
+                        );
+
+                        append_log(&w, &t("benchmark.streaming_hdr"));
+                        append_log(
+                            &w,
+                            &tf(
+                                "benchmark.streaming_iops",
+                                &[("iops", &format!("{:.1}", res.streaming_iops))],
+                            ),
+                        );
+                        append_log(
+                            &w,
+                            &tf(
+                                "benchmark.streaming_tput",
+                                &[("mb", &format!("{:.1}", res.streaming_throughput_mbs))],
+                            ),
+                        );
+                        append_log(
+                            &w,
+                            &tf(
+                                "benchmark.streaming_lat",
+                                &[("lat", &format!("{:.2}", res.avg_latency_ms))],
+                            ),
+                        );
+                        append_log(
+                            &w,
+                            &tf(
+                                "benchmark.streaming_stalls",
+                                &[("stalls", &res.streaming_stalls.to_string())],
+                            ),
+                        );
+
+                        if let Some(mount_path) = vfs_mount {
+                            append_log(&w, " ");
+                            append_log(&w, &t("benchmark.vfs_bench_hdr"));
+                            update_status(&w, "Profiling VFS RAM Cache & Async IoEngine...");
+
+                            let v_path =
+                                PathBuf::from(format!("{}\\", mount_path.trim_end_matches('\\')));
+
+                            if let Ok(vfs_res) = run_vfs_benchmark(&v_path) {
+                                append_log(
+                                    &w,
+                                    &tf(
+                                        "benchmark.vfs_seq",
+                                        &[("mb", &format!("{:.1}", vfs_res.seq_read_mbs))],
+                                    ),
+                                );
+                                append_log(
+                                    &w,
+                                    &tf(
+                                        "benchmark.vfs_iops",
+                                        &[("iops", &format!("{:.1}", vfs_res.streaming_iops))],
+                                    ),
+                                );
+                                append_log(
+                                    &w,
+                                    &tf(
+                                        "benchmark.vfs_tput",
+                                        &[(
+                                            "mb",
+                                            &format!("{:.1}", vfs_res.streaming_throughput_mbs),
+                                        )],
+                                    ),
+                                );
+                                append_log(
+                                    &w,
+                                    &tf(
+                                        "benchmark.vfs_lat",
+                                        &[("lat", &format!("{:.2}", vfs_res.avg_latency_ms))],
+                                    ),
+                                );
+                                append_log(
+                                    &w,
+                                    &tf(
+                                        "benchmark.vfs_stalls",
+                                        &[("stalls", &vfs_res.stalls.to_string())],
+                                    ),
+                                );
+
+                                let hw_iops = res.streaming_iops.max(1.0);
+                                let vfs_boost =
+                                    ((vfs_res.streaming_iops - hw_iops) / hw_iops) * 100.0;
+                                append_log(
+                                    &w,
+                                    &tf(
+                                        "benchmark.vfs_boost",
+                                        &[("boost", &format!("{:+.1}", vfs_boost))],
+                                    ),
+                                );
+                            }
+                        }
+
+                        let _ = w.upgrade_in_event_loop(move |ui| {
+                            ui.set_bench_ram_bandwidth(
+                                format!("{:.1} GB/s", res.ram_bandwidth_gbs).into(),
+                            );
+                            ui.set_bench_cold_io(format!("{:.0} MB/s", res.disk_cold_mbs).into());
+                            ui.set_bench_warm_io(format!("{:.0} MB/s", res.disk_warm_mbs).into());
+                            ui.set_bench_parallel_speed(
+                                format!("{:.1} MB/s", res.parallel_speed_mbs).into(),
+                            );
+                            ui.set_bench_boost_pct(format!("{:+.1}%", res.boost_percentage).into());
+                            ui.set_bench_streaming_iops(
+                                format!("{:.0} ops/s", res.streaming_iops).into(),
+                            );
+                            ui.set_bench_avg_latency(
+                                format!("{:.2} ms", res.avg_latency_ms).into(),
+                            );
+                            ui.set_bench_stalls_count(res.streaming_stalls as i32);
+                            ui.set_has_bench_results(true);
+
+                            ui.set_progress(1.0);
+                            ui.set_is_processing(false);
+                            ui.set_status_is_error(false);
+                            ui.set_status_msg(t("ui.benchmark_complete").into());
+                        });
                     }
-
-                    let _ = w.upgrade_in_event_loop(move |ui| {
-                        ui.set_bench_ram_bandwidth(
-                            format!("{:.1} GB/s", res.ram_bandwidth_gbs).into(),
-                        );
-                        ui.set_bench_cold_io(format!("{:.0} MB/s", res.disk_cold_mbs).into());
-                        ui.set_bench_warm_io(format!("{:.0} MB/s", res.disk_warm_mbs).into());
-                        ui.set_bench_parallel_speed(
-                            format!("{:.1} MB/s", res.parallel_speed_mbs).into(),
-                        );
-                        ui.set_bench_boost_pct(format!("{:+.1}%", res.boost_percentage).into());
-                        ui.set_bench_streaming_iops(
-                            format!("{:.0} ops/s", res.streaming_iops).into(),
-                        );
-                        ui.set_bench_avg_latency(format!("{:.2} ms", res.avg_latency_ms).into());
-                        ui.set_bench_stalls_count(res.streaming_stalls as i32);
-                        ui.set_has_bench_results(true);
-
-                        ui.set_progress(1.0);
-                        ui.set_is_processing(false);
-                        ui.set_status_msg(t("ui.benchmark_complete").into());
-                    });
+                    Err(err) => {
+                        append_log(&w, &tf("ui.benchmark_error", &[("err", &err.to_string())]));
+                        let _ = w.upgrade_in_event_loop(|ui| {
+                            ui.set_is_processing(false);
+                            ui.set_status_is_error(true);
+                            ui.set_status_msg("Benchmark failed.".into());
+                        });
+                    }
                 }
-                Err(err) => {
-                    append_log(&w, &tf("ui.benchmark_error", &[("err", &err.to_string())]));
-                    let _ = w.upgrade_in_event_loop(|ui| {
-                        ui.set_is_processing(false);
-                        ui.set_status_msg("Benchmark failed.".into());
-                    });
-                }
-            }
-        });
+            },
+        );
     });
 
     let weak = ui_weak.clone();
     app.on_scan_drives(move || {
-        try_start_task(weak.clone(), "Scan Drives", move |w| {
-            append_log(&w, &t("benchmark.smart_hdr"));
-            update_status(&w, "Querying hardware S.M.A.R.T. status...");
+        spawn_job(
+            TaskKind::Scan,
+            "Scan Drives",
+            weak.clone(),
+            move |w, _token| {
+                append_log(&w, &t("benchmark.smart_hdr"));
+                update_status(&w, "Querying hardware S.M.A.R.T. status...");
 
-            let smart_disks = platform_file_ops().query_smart_disks();
-            let mut warning_found = false;
-            let mut smart_ui_items = Vec::new();
+                let smart_disks = platform_file_ops().query_smart_disks();
+                let mut warning_found = false;
+                let mut smart_ui_items = Vec::new();
 
-            for disk in &smart_disks {
-                let symbol = if disk.is_healthy {
-                    "[OK]"
-                } else {
-                    warning_found = true;
-                    "[ALERT]"
-                };
-                append_log(
-                    &w,
-                    &format!(
-                        "{} [{}] {} - Status: {}",
-                        symbol, disk.media_type, disk.name, disk.health_status
-                    ),
-                );
-
-                smart_ui_items.push(SmartDiskUI {
-                    name: disk.name.clone().into(),
-                    media_type: disk.media_type.clone().into(),
-                    health_status: disk.health_status.clone().into(),
-                    is_healthy: disk.is_healthy,
-                });
-            }
-
-            if warning_found {
-                append_log(&w, &t("ui.smart_warning"));
-                let _ = w.upgrade_in_event_loop(|ui| {
-                    ui.set_smart_alert_text(
-                        "⚠️ S.M.A.R.T. Warning detected! Keep Safe Mode (.backup) enabled.".into(),
+                for disk in &smart_disks {
+                    let symbol = if disk.is_healthy {
+                        "[OK]"
+                    } else {
+                        warning_found = true;
+                        "[ALERT]"
+                    };
+                    append_log(
+                        &w,
+                        &format!(
+                            "{} [{}] {} - Status: {}",
+                            symbol, disk.media_type, disk.name, disk.health_status
+                        ),
                     );
-                });
-            } else {
-                append_log(&w, &t("ui.smart_healthy"));
-                let _ = w.upgrade_in_event_loop(|ui| {
-                    ui.set_smart_alert_text("".into());
-                });
-            }
 
-            append_log(&w, &t("benchmark.bypassio_hdr"));
-            let mut vol_ui_items = Vec::new();
+                    smart_ui_items.push(SmartDiskUI {
+                        name: disk.name.clone().into(),
+                        media_type: disk.media_type.clone().into(),
+                        health_status: disk.health_status.clone().into(),
+                        is_healthy: disk.is_healthy,
+                    });
+                }
 
-            for (root, free_gb, total_gb) in platform_file_ops().get_logical_volumes() {
-                let path = Path::new(&root);
-                let status = platform_file_ops().query_bypass_io(path);
-                let bus = platform_file_ops().get_path_bus_type(path);
-                let badge = if status.is_supported {
-                    "🟢 [BYPASSIO READY]"
+                if warning_found {
+                    append_log(&w, &t("ui.smart_warning"));
+                    let _ = w.upgrade_in_event_loop(|ui| {
+                        ui.set_smart_alert_text(
+                            "⚠️ S.M.A.R.T. Warning detected! Keep Safe Mode (.backup) enabled."
+                                .into(),
+                        );
+                    });
                 } else {
-                    "⚪ [STANDARD STREAM]"
-                };
+                    append_log(&w, &t("ui.smart_healthy"));
+                    let _ = w.upgrade_in_event_loop(|ui| {
+                        ui.set_smart_alert_text("".into());
+                    });
+                }
 
-                append_log(
-                    &w,
-                    &format!("Volume {}: {} - {}", root, badge, status.reason),
-                );
+                append_log(&w, &t("benchmark.bypassio_hdr"));
+                let mut vol_ui_items = Vec::new();
+                let mut any_bypass = false;
 
-                vol_ui_items.push(VolumeDiagUI {
-                    root: root.into(),
-                    bus_type: bus.into(),
-                    is_bypassio_supported: status.is_supported,
-                    bypassio_reason: status.reason.into(),
-                    free_gb: format!("{:.1} GB", free_gb).into(),
-                    total_gb: format!("{:.1} GB", total_gb).into(),
+                for (root, free_gb, total_gb) in platform_file_ops().get_logical_volumes() {
+                    let path = Path::new(&root);
+                    let status = platform_file_ops().query_bypass_io(path);
+                    let bus = platform_file_ops().get_path_bus_type(path);
+                    let badge = if status.is_supported {
+                        "🟢 [BYPASSIO READY]"
+                    } else {
+                        "⚪ [STANDARD STREAM]"
+                    };
+
+                    append_log(
+                        &w,
+                        &format!("Volume {}: {} - {}", root, badge, status.reason),
+                    );
+                    if status.is_supported {
+                        any_bypass = true;
+                    }
+
+                    vol_ui_items.push(VolumeDiagUI {
+                        root: root.into(),
+                        bus_type: bus.into(),
+                        is_bypassio_supported: status.is_supported,
+                        bypassio_reason: status.reason.into(),
+                        free_gb: format!("{:.1} GB", free_gb).into(),
+                        total_gb: format!("{:.1} GB", total_gb).into(),
+                    });
+                }
+
+                let _ = w.upgrade_in_event_loop(move |ui| {
+                    ui.set_smart_diagnostics(ModelRc::new(VecModel::from(smart_ui_items)));
+                    ui.set_volume_diagnostics(ModelRc::new(VecModel::from(vol_ui_items)));
+                    ui.set_is_directstorage_ready(any_bypass);
+                    ui.set_status_msg("Diagnostics scan complete.".into());
                 });
-            }
 
-            let _ = w.upgrade_in_event_loop(move |ui| {
-                ui.set_smart_diagnostics(ModelRc::new(VecModel::from(smart_ui_items)));
-                ui.set_volume_diagnostics(ModelRc::new(VecModel::from(vol_ui_items)));
-                ui.set_status_msg("Diagnostics scan complete.".into());
-            });
-
-            update_status(&w, &t("ui.scan_complete"));
-        });
+                update_status(&w, &t("ui.scan_complete"));
+            },
+        );
     });
 }

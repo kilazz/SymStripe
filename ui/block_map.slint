@@ -1,7 +1,8 @@
-import { Theme, StripeBlockUI, LegendBadge } from "theme.slint";
-import { ComboBox, ScrollView } from "std-widgets.slint";
+﻿import { Theme, StripeBlockUI, LegendBadge } from "theme.slint";
+import { BoxTab, EmptyState } from "widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 
-export component BlockMap inherits VerticalLayout {
+export component BlockMap inherits Rectangle {
     in property <[StripeBlockUI]> blocks: [];
     in-out property <int> selected_block_idx: -1;
     in-out property <int> density_mode_idx: 0;
@@ -9,11 +10,12 @@ export component BlockMap inherits VerticalLayout {
 
     callback block_clicked(int);
 
-    spacing: 8px;
+    background: Theme.surface-dark;
+    border-radius: Theme.radius-md;
 
     map-focus-scope := FocusScope {
         property <length> avail-w: max(200px, self.width - 32px);
-        property <length> avail-h: max(150px, self.height - 110px);
+        property <length> avail-h: max(150px, self.height - 130px);
         property <int> total-n: max(1, root.blocks.length);
 
         property <float> est-pitch-val: Math.sqrt((self.avail-w / 1px) * (self.avail-h / 1px) / self.total-n);
@@ -59,67 +61,120 @@ export component BlockMap inherits VerticalLayout {
         }
 
         VerticalLayout {
-            spacing: 8px;
+            padding: Theme.space-lg;
+            spacing: Theme.space-md;
 
-            // Legend Bar
+            // Legend Bar + density control (ComboBox was imported but never rendered)
             HorizontalLayout {
-                spacing: 12px;
-                alignment: start;
+                height: Theme.control-h;
+                spacing: Theme.space-lg;
+                alignment: space-between;
 
-                Text {
-                    text: (root.is_ru ? "Физическая топология (" : "Physical Topology (") + root.blocks.length + (root.is_ru ? " чанков):" : " chunks):");
-                    font-size: 11px;
-                    font-weight: 700;
-                    color: Theme.accent-cyan;
-                    vertical-alignment: center;
+                HorizontalLayout {
+                    height: Theme.control-h;
+                    spacing: Theme.space-lg;
+                    alignment: center;
+
+                    Text {
+                        height: 16px;
+                        text: (@tr("Physical Topology (")) + root.blocks.length + (@tr(" chunks):"));
+                        font-size: Theme.fs-md;
+                        font-weight: 700;
+                        color: Theme.accent-cyan;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    LegendBadge {
+                        badge-color: Theme.accent-blue;
+                        label: @tr("Drive 1 (Primary)");
+                    }
+
+                    LegendBadge {
+                        badge-color: Theme.accent-purple;
+                        label: @tr("Drive 2 (Secondary)");
+                    }
+
+                    LegendBadge {
+                        badge-color: Theme.accent-amber;
+                        label: @tr("Drive 3+");
+                    }
+
+                    LegendBadge {
+                        badge-color: Theme.accent-emerald;
+                        label: @tr("★ 2Q RAM Accelerated");
+                    }
                 }
 
-                LegendBadge {
-                    badge-color: Theme.accent-blue;
-                    label: root.is_ru ? "Диск 1 (Основной)" : "Drive 1 (Primary)";
-                }
+                HorizontalLayout {
+                    height: Theme.control-h;
+                    spacing: Theme.space-xs;
+                    alignment: center;
 
-                LegendBadge {
-                    badge-color: Theme.accent-purple;
-                    label: root.is_ru ? "Диск 2 (Вторичный)" : "Drive 2 (Secondary)";
-                }
+                    BoxTab {
+                        width: 56px;
+                        text: @tr("Auto");
+                        active: root.density_mode_idx == 0;
+                        active-color: Theme.accent-cyan;
+                        clicked => {
+                            root.density_mode_idx = 0;
+                        }
+                    }
 
-                LegendBadge {
-                    badge-color: Theme.accent-amber;
-                    label: root.is_ru ? "Диск 3+" : "Drive 3+";
-                }
+                    BoxTab {
+                        width: 44px;
+                        text: "3px";
+                        active: root.density_mode_idx == 1;
+                        active-color: Theme.accent-cyan;
+                        clicked => {
+                            root.density_mode_idx = 1;
+                        }
+                    }
 
-                LegendBadge {
-                    badge-color: Theme.accent-emerald;
-                    label: root.is_ru ? "★ 2Q RAM Кэш" : "★ 2Q RAM Accelerated";
+                    BoxTab {
+                        width: 44px;
+                        text: "5px";
+                        active: root.density_mode_idx == 2;
+                        active-color: Theme.accent-cyan;
+                        clicked => {
+                            root.density_mode_idx = 2;
+                        }
+                    }
+
+                    BoxTab {
+                        width: 44px;
+                        text: "9px";
+                        active: root.density_mode_idx == 3;
+                        active-color: Theme.accent-cyan;
+                        clicked => {
+                            root.density_mode_idx = 3;
+                        }
+                    }
+
+                    BoxTab {
+                        width: 44px;
+                        text: "16px";
+                        active: root.density_mode_idx == 4;
+                        active-color: Theme.accent-cyan;
+                        clicked => {
+                            root.density_mode_idx = 4;
+                        }
+                    }
                 }
             }
 
             // Interactive Canvas Matrix
             Rectangle {
-                background: Theme.surface-nested;
-                border-radius: 4px;
+                background: Theme.canvas-deep;
+                border-radius: Theme.radius-md;
                 border-width: 1px;
-                border-color: #24242C;
+                border-color: Theme.canvas-border;
                 vertical-stretch: 1;
+                clip: true;
 
-                if root.blocks.length == 0: VerticalLayout {
-                    alignment: center;
-                    spacing: 8px;
-                    Text {
-                        text: root.is_ru ? "💽 НЕТ АКТИВНЫХ ВЫДЕЛЕННЫХ ЧАНКОВ" : "💽 NO ACTIVE ALLOCATION CHUNKS";
-                        font-size: 13px;
-                        font-weight: 800;
-                        color: #475569;
-                        horizontal-alignment: center;
-                    }
-
-                    Text {
-                        text: root.is_ru ? "Смонтируйте виртуальный пул или проанализируйте папку игры для отображения топологии." : "Mount a Virtual Storage Pool or analyze a game directory to view physical disk block topology.";
-                        font-size: 11px;
-                        color: #334155;
-                        horizontal-alignment: center;
-                    }
+                if root.blocks.length == 0: EmptyState {
+                    title: @tr("💽 NO ACTIVE ALLOCATION CHUNKS");
+                    subtitle: @tr("Mount a Virtual Storage Pool or analyze a game directory to view physical disk block topology.");
                 }
 
                 if root.blocks.length > 0: ScrollView {
@@ -147,10 +202,11 @@ export component BlockMap inherits VerticalLayout {
                                 width: max(2px, map-container.block-size * 0.35);
                                 height: max(2px, map-container.block-size * 0.35);
                                 border-radius: 1px;
-                                background: #10B981;
+                                background: Theme.accent-emerald;
                             }
 
                             b-touch := TouchArea {
+                                mouse-cursor: pointer;
                                 clicked => {
                                     map-focus-scope.focus();
                                     root.selected_block_idx = b-idx;
@@ -164,34 +220,34 @@ export component BlockMap inherits VerticalLayout {
 
             // Telemetry Inspector Card
             Rectangle {
-                height: 56px;
+                min-height: 56px;
                 background: Theme.surface-card;
-                border-radius: 4px;
+                border-radius: Theme.radius-md;
                 border-width: 1px;
                 border-color: Theme.border-card;
 
-                if root.selected_block_idx >= 0: HorizontalLayout {
-                    padding-left: 12px;
-                    padding-right: 12px;
-                    spacing: 16px;
+                if root.selected_block_idx >= 0 && root.selected_block_idx < root.blocks.length: HorizontalLayout {
+                    padding-left: Theme.space-lg;
+                    padding-right: Theme.space-lg;
+                    spacing: Theme.space-lg;
                     alignment: space-between;
 
                     VerticalLayout {
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: (root.is_ru ? "Чанк #" : "Chunk #") + (root.selected_block_idx + 1) + ": " + root.blocks[root.selected_block_idx].file_name;
-                            font-size: 11px;
+                            text: (@tr("Chunk #")) + (root.selected_block_idx + 1) + ": " + root.blocks[root.selected_block_idx].file_name;
+                            font-size: Theme.fs-md;
                             font-weight: 700;
                             color: Theme.accent-cyan;
                             overflow: elide;
                         }
 
                         Text {
-                            text: (root.is_ru ? "Смещение: " : "Physical Offset: ") + root.blocks[root.selected_block_idx].offset_str;
+                            text: (@tr("Physical Offset: ")) + root.blocks[root.selected_block_idx].offset_str;
                             font-family: "Consolas";
-                            font-size: 10px;
-                            color: #A7F3D0;
+                            font-size: Theme.fs-sm;
+                            color: Theme.accent-emerald;
                         }
                     }
 
@@ -199,15 +255,16 @@ export component BlockMap inherits VerticalLayout {
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: (root.is_ru ? "Размещение: " : "Allocation: ") + root.blocks[root.selected_block_idx].drive_name;
-                            font-size: 11px;
+                            text: (@tr("Allocation: ")) + root.blocks[root.selected_block_idx].drive_name;
+                            font-size: Theme.fs-md;
                             font-weight: 700;
                             color: root.blocks[root.selected_block_idx].color_drive;
+                            overflow: elide;
                         }
 
                         Text {
-                            text: (root.is_ru ? "Размер: " : "Block Size: ") + root.blocks[root.selected_block_idx].size_str;
-                            font-size: 10px;
+                            text: (@tr("Block Size: ")) + root.blocks[root.selected_block_idx].size_str;
+                            font-size: Theme.fs-sm;
                             color: Theme.text-muted;
                         }
                     }
@@ -216,25 +273,27 @@ export component BlockMap inherits VerticalLayout {
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: (root.is_ru ? "Статус: " : "Status: ") + root.blocks[root.selected_block_idx].status_str;
-                            font-size: 11px;
+                            text: (@tr("Status: ")) + root.blocks[root.selected_block_idx].status_str;
+                            font-size: Theme.fs-md;
                             font-weight: 700;
-                            color: root.blocks[root.selected_block_idx].is_cached ? #34D399 : Theme.text-main;
+                            color: root.blocks[root.selected_block_idx].is_cached ? Theme.success : Theme.text-main;
+                            overflow: elide;
                         }
 
                         Text {
-                            text: root.blocks[root.selected_block_idx].is_cached ? (root.is_ru ? "★ В 2Q RAM кэше (Am)" : "★ Hot in 2Q RAM Cache (Protected Am)") : (root.is_ru ? "Прямой дисковый уровень" : "Direct Disk Storage Layer");
-                            font-size: 10px;
+                            text: root.blocks[root.selected_block_idx].is_cached ? (@tr("★ Hot in 2Q RAM Cache (Protected Am)")) : (@tr("Direct Disk Storage Layer"));
+                            font-size: Theme.fs-sm;
                             color: Theme.text-dim;
+                            overflow: elide;
                         }
                     }
                 }
 
-                if root.selected_block_idx < 0: VerticalLayout {
+                if root.selected_block_idx < 0 || root.selected_block_idx >= root.blocks.length: VerticalLayout {
                     alignment: center;
                     Text {
-                        text: root.is_ru ? "Нажмите на любой блок выше для просмотра физического смещения и состояния кэша." : "Click any physical block above to inspect drive allocation, offset, and 2Q RAM residency.";
-                        font-size: 11px;
+                        text: @tr("Click any physical block above to inspect drive allocation, offset, and 2Q RAM residency.");
+                        font-size: Theme.fs-md;
                         color: Theme.text-dim;
                         horizontal-alignment: center;
                     }

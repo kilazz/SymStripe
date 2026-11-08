@@ -42,6 +42,9 @@ pub enum SymStripeError {
         context: String,
     },
     Aborted,
+    Busy {
+        job: String,
+    },
     Other {
         context: String,
     },
@@ -100,6 +103,9 @@ impl fmt::Display for SymStripeError {
             }
             SymStripeError::Aborted => {
                 write!(f, "Operation aborted by user")
+            }
+            SymStripeError::Busy { job } => {
+                write!(f, "Task '{job}' is already running")
             }
             SymStripeError::Other { context } => {
                 write!(f, "{context}")

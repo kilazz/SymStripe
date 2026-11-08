@@ -1,0 +1,200 @@
+import { Theme, CustomButton } from "theme.slint";
+import { LineEdit, ListView } from "std-widgets.slint";
+
+// Unified pill tab used for mode switcher, view switcher, policy and stripe size.
+// Fixes inconsistent TouchArea styles / missing cursor / unreadable inactive text.
+export component PillTab inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    in property <color> active-color: Theme.accent-blue;
+    in property <color> active-text: Theme.active-text;
+    in property <bool> enabled: true;
+
+    callback clicked;
+
+    height: Theme.control-h;
+    background: !root.enabled ? Theme.surface-card : (root.active ? root.active-color : (ta.has-hover ? Theme.surface-hover : Theme.surface-nested));
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: root.active ? root.active-color.darker(10%) : Theme.border-card;
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: Theme.fs-sm;
+        font-weight: 700;
+        color: !root.enabled ? Theme.text-dim : (root.active ? root.active-text : Theme.text-bright);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    ta := TouchArea {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component BoxTab inherits PillTab {
+    height: Theme.control-h;
+}
+
+// One benchmark / metric tile. Replaces 4x duplicated Rectangle blocks.
+export component StatTile inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <color> value-color: Theme.accent-cyan;
+    in property <color> border-accent: Theme.border-card;
+
+    height: 60px;
+    background: Theme.surface-nested;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: root.border-accent;
+
+    VerticalLayout {
+        padding: Theme.space-sm;
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: root.title;
+            font-size: Theme.fs-sm;
+            color: Theme.text-muted;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.value;
+            font-family: "Consolas";
+            font-size: Theme.fs-xl;
+            font-weight: 800;
+            color: root.value-color;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// Label + control row with unified label width. Single source for form rows.
+export component FieldRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <length> label-width: 110px;
+
+    height: Theme.row-h;
+    spacing: Theme.space-sm;
+
+    Text {
+        width: root.label-width;
+        text: root.label;
+        font-size: Theme.fs-md;
+        color: Theme.text-main;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    @children
+}
+
+// Path field: LineEdit + browse button. Uses `accepted` instead of
+// `edited` so typing a path no longer triggers a disk scan per keystroke.
+export component PathField inherits HorizontalLayout {
+    in-out property <string> path;
+    in property <bool> enabled: true;
+    in property <string> placeholder: "";
+    in property <color> button-color: Theme.border-focus;
+    callback browse() -> string;
+    callback accepted(string);
+
+    spacing: Theme.space-sm;
+    height: Theme.control-h;
+
+    LineEdit {
+        horizontal-stretch: 1;
+        text <=> root.path;
+        placeholder-text: root.placeholder;
+        enabled: root.enabled;
+        accepted(val) => { root.accepted(val); }
+    }
+
+    CustomButton {
+        text: "...";
+        primary-color: root.button-color;
+        enabled: root.enabled;
+        clicked => { root.path = root.browse(); }
+    }
+}
+
+// Unified members / targets list box with empty state.
+export component MemberList {
+    in property <[StandardListViewItem]> items;
+    in property <color> accent: Theme.accent-amber;
+    in property <string> empty-text: "";
+    in property <length> box-h: 64px;
+
+    Rectangle {
+        height: root.box-h;
+        background: Theme.surface-nested;
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.border-card;
+        clip: true;
+
+        if root.items.length == 0: VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.empty-text;
+                font-size: Theme.fs-md;
+                color: Theme.text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if root.items.length > 0: ListView {
+            for item in root.items: Rectangle {
+                height: 20px;
+                HorizontalLayout {
+                    padding-left: Theme.space-sm;
+                    Text {
+                        text: item.text;
+                        font-family: "Consolas";
+                        font-size: Theme.fs-md;
+                        color: root.accent;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Centered empty state used by FileTree / Topology / BlockMap.
+export component EmptyState inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+
+    alignment: center;
+    spacing: Theme.space-md;
+
+    Text {
+        text: root.title;
+        font-size: Theme.fs-xl;
+        font-weight: 800;
+        color: Theme.text-dim;
+        horizontal-alignment: center;
+    }
+
+    Text {
+        text: root.subtitle;
+        font-size: Theme.fs-md;
+        color: Theme.text-dim;
+        horizontal-alignment: center;
+    }
+}

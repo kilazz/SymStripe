@@ -1,0 +1,219 @@
+﻿import { Theme, StripeBlockUI, GraphPoint } from "theme.slint";
+import { PillTab } from "widgets.slint";
+import { BlockMap } from "block_map.slint";
+import { PerformanceGraph } from "performance_graph.slint";
+import { TopologyGraph, TopologyDiskUI } from "topology_graph.slint";
+import {
+    DiagnosticsView,
+    VolumeDiagUI,
+    SmartDiskUI,
+} from "diagnostics_view.slint";
+import { FileTreeView } from "file_tree.slint";
+
+export component WorkspaceView inherits VerticalLayout {
+    in-out property <int> right_display_mode: 0;
+    in property <bool> is_ru: false;
+    in property <string> summary_text: "Ready for analysis.";
+
+    // Topology
+    in property <[TopologyDiskUI]> topology_disks;
+    in-out property <int> selected_disk_idx: 0;
+    in property <string> pool_mount_point: "Z:";
+    in property <string> vfs_total_capacity: "—";
+    in property <string> vfs_free_capacity: "—";
+    in property <string> vfs_agg_read_speed: "0.0 MB/s";
+    in property <string> vfs_agg_write_speed: "0.0 MB/s";
+    in property <bool> ue5_safe_mode: true;
+
+    // BlockMap
+    in property <[StripeBlockUI]> visualizer_blocks;
+    in-out property <int> selected_block_idx: -1;
+    in-out property <int> density_mode_idx: 0;
+
+    // Performance
+    in property <[GraphPoint]> graph_data;
+    in property <string> insights_text: "⚪ System Idle";
+    in property <string> perf_peak_speed_text: "50.0 MB/s";
+    in property <string> perf_half_speed_text: "25.0 MB/s";
+    in property <string> perf_window_peak_text: "0.0 MB/s";
+    in property <string> perf_avg_latency_text: "0.15 ms";
+    in property <string> perf_p99_latency_text: "0.8 ms";
+    in property <string> perf_p999_latency_text: "18.5 ms";
+    in property <float> cache_efficiency_pct: 0.91;
+    in property <string> cache_efficiency_text: "91%";
+    in property <bool> is_directstorage_ready: true;
+
+    // Diagnostics
+    in property <[VolumeDiagUI]> volume_diagnostics;
+    in property <[SmartDiskUI]> smart_diagnostics;
+    in property <string> bench_ram_bandwidth: "—";
+    in property <string> bench_cold_io: "—";
+    in property <string> bench_warm_io: "—";
+    in property <string> bench_parallel_speed: "—";
+    in property <string> bench_boost_pct: "—";
+    in property <string> bench_streaming_iops: "—";
+    in property <string> bench_avg_latency: "—";
+    in property <int> bench_stalls_count: 0;
+    in property <bool> has_bench_results: false;
+    in property <bool> is_processing: false;
+
+    // File tree
+    in property <[StandardListViewItem]> file_list;
+
+    callback disk_selected(int);
+    callback block_clicked(int);
+    callback copy_ai_report();
+    callback set_graph_window(int);
+    callback run_benchmark();
+    callback scan_drives();
+    callback purge_standby_cache();
+
+    spacing: Theme.space-sm;
+    horizontal-stretch: 1;
+
+    Rectangle {
+        height: 30px;
+        background: Theme.surface-dark;
+        border-radius: Theme.radius-md;
+
+        HorizontalLayout {
+            padding: 2px;
+            spacing: Theme.space-xs;
+
+            PillTab {
+                width: 140px;
+                text: @tr("⚡ Pipeline Graph");
+                active: root.right_display_mode == 0;
+                active-color: Theme.accent-cyan;
+                clicked => { root.right_display_mode = 0; }
+            }
+
+            PillTab {
+                width: 120px;
+                text: @tr("💽 Block Matrix");
+                active: root.right_display_mode == 1;
+                active-color: Theme.accent-purple;
+                clicked => { root.right_display_mode = 1; }
+            }
+
+            PillTab {
+                width: 120px;
+                text: @tr("📈 Performance");
+                active: root.right_display_mode == 2;
+                active-color: Theme.accent-emerald;
+                clicked => { root.right_display_mode = 2; }
+            }
+
+            PillTab {
+                width: 120px;
+                text: @tr("🩺 Diagnostics");
+                active: root.right_display_mode == 3;
+                active-color: Theme.accent-blue;
+                clicked => { root.right_display_mode = 3; }
+            }
+
+            PillTab {
+                width: 110px;
+                text: @tr("📁 File Tree");
+                active: root.right_display_mode == 4;
+                active-color: Theme.border-focus;
+                clicked => { root.right_display_mode = 4; }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: transparent;
+            }
+        }
+    }
+
+    // Summary strip (previously summary_text was never rendered anywhere)
+    Rectangle {
+        height: 24px;
+        background: Theme.surface-card;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-card;
+        HorizontalLayout {
+            padding-left: Theme.space-md;
+            padding-right: Theme.space-md;
+            Text {
+                text: root.summary_text;
+                font-family: "Consolas";
+                font-size: Theme.fs-sm;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+
+        if root.right_display_mode == 0: TopologyGraph {
+            disks: root.topology_disks;
+            selected_disk_idx <=> root.selected_disk_idx;
+            vfs_drive_letter: root.pool_mount_point;
+            vfs_total_capacity: root.vfs_total_capacity;
+            vfs_free_capacity: root.vfs_free_capacity;
+            vfs_agg_read_speed: root.vfs_agg_read_speed;
+            vfs_agg_write_speed: root.vfs_agg_write_speed;
+            is_ue_mode: root.ue5_safe_mode;
+            is_ru: root.is_ru;
+            disk_selected(idx) => { root.disk_selected(idx); }
+        }
+
+        if root.right_display_mode == 1: BlockMap {
+            blocks: root.visualizer_blocks;
+            selected_block_idx <=> root.selected_block_idx;
+            density_mode_idx <=> root.density_mode_idx;
+            is_ru: root.is_ru;
+            block_clicked(idx) => { root.block_clicked(idx); }
+        }
+
+        if root.right_display_mode == 2: PerformanceGraph {
+            data: root.graph_data;
+            insights_text: root.insights_text;
+            peak_speed_text: root.perf_peak_speed_text;
+            half_speed_text: root.perf_half_speed_text;
+            window_peak_text: root.perf_window_peak_text;
+            avg_latency_text: root.perf_avg_latency_text;
+            p99_latency_text: root.perf_p99_latency_text;
+            p999_latency_text: root.perf_p999_latency_text;
+            cache_efficiency_pct: root.cache_efficiency_pct;
+            cache_efficiency_text: root.cache_efficiency_text;
+            is_directstorage_ready: root.is_directstorage_ready;
+            is_ru: root.is_ru;
+            copy_ai_report => { root.copy_ai_report(); }
+            set_window(w) => { root.set_graph_window(w); }
+            run_profile_60s => { root.run_benchmark(); }
+        }
+
+        if root.right_display_mode == 3: DiagnosticsView {
+            volumes: root.volume_diagnostics;
+            smart_disks: root.smart_diagnostics;
+            ram_bandwidth: root.bench_ram_bandwidth;
+            cold_io: root.bench_cold_io;
+            warm_io: root.bench_warm_io;
+            parallel_speed: root.bench_parallel_speed;
+            boost_pct: root.bench_boost_pct;
+            streaming_iops: root.bench_streaming_iops;
+            avg_latency: root.bench_avg_latency;
+            stalls_count: root.bench_stalls_count;
+            has_bench_results: root.has_bench_results;
+            is_processing: root.is_processing;
+            is_ru: root.is_ru;
+            scan_drives => { root.scan_drives(); }
+            run_benchmark => { root.run_benchmark(); }
+            copy_ai_report => { root.copy_ai_report(); }
+            purge_standby_cache => { root.purge_standby_cache(); }
+        }
+
+        if root.right_display_mode == 4: FileTreeView {
+            file_list: root.file_list;
+            summary_text: root.summary_text;
+            is_ru: root.is_ru;
+        }
+    }
+}

@@ -1,4 +1,4 @@
-import { Theme, GraphPoint, CustomButton, LegendBadge } from "theme.slint";
+﻿import { Theme, GraphPoint, CustomButton, LegendBadge } from "theme.slint";
 
 export component PerformanceGraph inherits Rectangle {
     in property <[GraphPoint]> data;
@@ -23,25 +23,26 @@ export component PerformanceGraph inherits Rectangle {
     callback run_profile_60s();
 
     background: Theme.surface-dark;
-    border-radius: 4px;
+    border-radius: Theme.radius-md;
 
     VerticalLayout {
-        padding: 12px;
-        spacing: 10px;
+        padding: Theme.space-lg;
+        spacing: Theme.space-sm;
 
         // Header Toolbar
         HorizontalLayout {
             alignment: space-between;
             Text {
-                text: root.is_ru ? "ПРОИЗВОДИТЕЛЬНОСТЬ И РАСПРЕДЕЛЕНИЕ ЗАДЕРЖЕК IOPS" : "PERFORMANCE & IOPS LATENCY DISTRIBUTION";
-                font-size: 11px;
+                text: @tr("PERFORMANCE & IOPS LATENCY DISTRIBUTION");
+                font-size: Theme.fs-md;
                 font-weight: 800;
                 color: Theme.accent-cyan;
                 vertical-alignment: center;
+                overflow: elide;
             }
 
             HorizontalLayout {
-                spacing: 6px;
+                spacing: Theme.space-sm;
                 CustomButton {
                     text: "60s";
                     primary-color: root.time_scale == 60 ? Theme.accent-blue : Theme.surface-card;
@@ -60,12 +61,8 @@ export component PerformanceGraph inherits Rectangle {
                     clicked => { root.set_window(300); root.time_scale = 300; }
                 }
 
-                Rectangle {
-                    width: 6px;
-                }
-
                 CustomButton {
-                    text: root.is_ru ? "📋 Отчет AI" : "📋 Copy AI Report";
+                    text: @tr("📋 Copy AI Report");
                     primary-color: Theme.accent-emerald;
                     clicked => { root.copy_ai_report(); }
                 }
@@ -75,86 +72,86 @@ export component PerformanceGraph inherits Rectangle {
         // ==================== MAIN CHARTS ROW ====================
         HorizontalLayout {
             vertical-stretch: 1;
-            spacing: 12px;
+            spacing: Theme.space-lg;
 
             // 1. Throughput Spline Chart
             VerticalLayout {
                 horizontal-stretch: 1;
-                spacing: 4px;
+                spacing: Theme.space-xs;
 
                 Text {
-                    text: root.is_ru ? "Агрегированный поток (Read / Write Spline)" : "Aggregate Throughput (Read / Write Splines)";
-                    font-size: 10px;
+                    text: @tr("Aggregate Throughput (Drive 1 / Drive 2)");
+                    font-size: Theme.fs-sm;
                     font-weight: 700;
                     color: Theme.text-muted;
                 }
 
                 Rectangle {
                     vertical-stretch: 1;
-                    background: #101014;
-                    border-radius: 4px;
+                    background: Theme.canvas-bg;
+                    border-radius: Theme.radius-md;
                     border-width: 1px;
-                    border-color: #24242e;
+                    border-color: Theme.canvas-border;
 
                     // Grid Lines
                     VerticalLayout {
-                        padding: 8px;
+                        padding: Theme.space-md;
                         alignment: space-between;
 
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
                                 text: "▲ " + root.peak_speed_text;
-                                font-size: 8px;
+                                font-size: Theme.fs-xs;
                                 color: Theme.accent-cyan;
                             }
 
                             Text {
                                 text: "Peak";
-                                font-size: 8px;
-                                color: #52525b;
+                                font-size: Theme.fs-xs;
+                                color: Theme.text-dim;
                             }
                         }
 
                         Rectangle {
                             height: 1px;
-                            background: #1c1c24;
+                            background: Theme.border-subtle;
                         }
 
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
                                 text: "- " + root.half_speed_text;
-                                font-size: 8px;
-                                color: #71717a;
+                                font-size: Theme.fs-xs;
+                                color: Theme.text-muted;
                             }
 
                             Text {
                                 text: "50%";
-                                font-size: 8px;
-                                color: #3f3f46;
+                                font-size: Theme.fs-xs;
+                                color: Theme.text-dim;
                             }
                         }
 
                         Rectangle {
                             height: 1px;
-                            background: #24242e;
+                            background: Theme.canvas-border;
                         }
 
                         HorizontalLayout {
                             Text {
                                 text: "0.0 MB/s Baseline";
-                                font-size: 8px;
-                                color: #71717a;
+                                font-size: Theme.fs-xs;
+                                color: Theme.text-muted;
                             }
                         }
                     }
 
                     // Continuous Line Bars Container
                     HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        padding-bottom: 8px;
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        padding-bottom: Theme.space-md;
                         spacing: 0px;
 
                         for pt in root.data: Rectangle {
@@ -183,25 +180,25 @@ export component PerformanceGraph inherits Rectangle {
             // 2. IOPS Latency Distribution (Histogram with p99.9 spike)
             VerticalLayout {
                 width: 240px;
-                spacing: 4px;
+                spacing: Theme.space-xs;
 
                 Text {
-                    text: root.is_ru ? "Распределение задержек IOPS (ms)" : "IOPS Latency Distribution (ms)";
-                    font-size: 10px;
+                    text: @tr("IOPS Latency Distribution (ms)");
+                    font-size: Theme.fs-sm;
                     font-weight: 700;
                     color: Theme.text-muted;
                 }
 
                 Rectangle {
                     vertical-stretch: 1;
-                    background: #101014;
-                    border-radius: 4px;
+                    background: Theme.canvas-bg;
+                    border-radius: Theme.radius-md;
                     border-width: 1px;
-                    border-color: #24242e;
+                    border-color: Theme.canvas-border;
 
                     VerticalLayout {
-                        padding: 8px;
-                        spacing: 6px;
+                        padding: Theme.space-md;
+                        spacing: Theme.space-sm;
 
                         // Histogram graphic area (unmanaged container without circular layout loops)
                         Rectangle {
@@ -242,7 +239,7 @@ export component PerformanceGraph inherits Rectangle {
                                 width: 14px;
                                 y: parent.height * 0.08;
                                 height: max(4px, parent.height * 0.92);
-                                background: #ef4444;
+                                background: Theme.primary;
                                 border-radius: 2px;
                             }
 
@@ -262,23 +259,23 @@ export component PerformanceGraph inherits Rectangle {
                             alignment: space-between;
                             Text {
                                 text: "Avg: " + root.avg_latency_text;
-                                font-size: 9px;
+                                font-size: Theme.fs-xs;
                                 font-weight: 700;
                                 color: Theme.accent-cyan;
                             }
 
                             Text {
                                 text: "p99: " + root.p99_latency_text;
-                                font-size: 9px;
+                                font-size: Theme.fs-xs;
                                 font-weight: 700;
                                 color: Theme.accent-amber;
                             }
 
                             Text {
                                 text: "p99.9: " + root.p999_latency_text;
-                                font-size: 9px;
+                                font-size: Theme.fs-xs;
                                 font-weight: 800;
-                                color: #ef4444;
+                                color: Theme.primary;
                             }
                         }
                     }
@@ -288,36 +285,37 @@ export component PerformanceGraph inherits Rectangle {
             // 3. Asset Streaming & Hardware Telemetry Column
             VerticalLayout {
                 width: 260px;
-                spacing: 8px;
+                spacing: Theme.space-md;
 
                 // Streaming Profile Card
                 Rectangle {
                     height: 82px;
                     background: Theme.surface-card;
-                    border-radius: 4px;
+                    border-radius: Theme.radius-md;
                     border-width: 1px;
                     border-color: Theme.border-card;
 
                     VerticalLayout {
-                        padding: 8px;
-                        spacing: 6px;
+                        padding: Theme.space-md;
+                        spacing: Theme.space-sm;
                         alignment: space-between;
 
                         Text {
-                            text: root.is_ru ? "Симулятор стриминга ассетов" : "Asset Streaming Simulation";
-                            font-size: 10px;
+                            text: @tr("Asset Streaming Simulation");
+                            font-size: Theme.fs-sm;
                             font-weight: 800;
                             color: Theme.accent-blue;
                         }
 
                         Text {
-                            text: (root.is_ru ? "Статус: Мониторинг (Худшая 1.0%: " : "STATUS: Monitoring (1.0% Worst: ") + root.p99_latency_text + ")";
-                            font-size: 9px;
+                            text: (@tr("STATUS: Monitoring (1.0% Worst: ")) + root.p99_latency_text + ")";
+                            font-size: Theme.fs-xs;
                             color: Theme.text-main;
+                            overflow: elide;
                         }
 
                         CustomButton {
-                            text: root.is_ru ? "⚡ ЗАПУСТИТЬ ТЕСТ 60 СЕК" : "⚡ RUN 60S PROFILE";
+                            text: @tr("⚡ RUN 60S PROFILE");
                             primary-color: #0e3746;
                             clicked => { root.run_profile_60s(); }
                         }
@@ -328,29 +326,29 @@ export component PerformanceGraph inherits Rectangle {
                 Rectangle {
                     vertical-stretch: 1;
                     background: Theme.surface-card;
-                    border-radius: 4px;
+                    border-radius: Theme.radius-md;
                     border-width: 1px;
                     border-color: Theme.border-card;
 
                     VerticalLayout {
-                        padding: 8px;
-                        spacing: 6px;
+                        padding: Theme.space-md;
+                        spacing: Theme.space-sm;
                         alignment: center;
 
                         // Health Matrix
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
-                                text: root.is_ru ? "Матрица здоровья дисков" : "Drive Health Matrix";
-                                font-size: 9px;
+                                text: @tr("Drive Health Matrix");
+                                font-size: Theme.fs-xs;
                                 color: Theme.text-muted;
                             }
 
                             Text {
                                 text: "100% OK";
-                                font-size: 9px;
+                                font-size: Theme.fs-xs;
                                 font-weight: 800;
-                                color: #34d399;
+                                color: Theme.success;
                             }
                         }
 
@@ -358,10 +356,11 @@ export component PerformanceGraph inherits Rectangle {
                             height: 5px;
                             background: #172554;
                             border-radius: 2px;
+                            clip: true;
                             Rectangle {
                                 width: parent.width;
                                 height: parent.height;
-                                background: #34d399;
+                                background: Theme.success;
                                 border-radius: 2px;
                             }
                         }
@@ -370,14 +369,14 @@ export component PerformanceGraph inherits Rectangle {
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
-                                text: root.is_ru ? "Эффективность 2Q кэша" : "Cache Efficiency";
-                                font-size: 9px;
+                                text: @tr("Cache Efficiency");
+                                font-size: Theme.fs-xs;
                                 color: Theme.text-muted;
                             }
 
                             Text {
                                 text: root.cache_efficiency_text;
-                                font-size: 9px;
+                                font-size: Theme.fs-xs;
                                 font-weight: 800;
                                 color: Theme.accent-cyan;
                             }
@@ -385,10 +384,11 @@ export component PerformanceGraph inherits Rectangle {
 
                         Rectangle {
                             height: 5px;
-                            background: #101014;
+                            background: Theme.canvas-bg;
                             border-radius: 2px;
+                            clip: true;
                             Rectangle {
-                                width: parent.width * root.cache_efficiency_pct;
+                                width: parent.width * Math.min(1.0, Math.max(0.0, root.cache_efficiency_pct));
                                 height: parent.height;
                                 background: Theme.accent-cyan;
                                 border-radius: 2px;
@@ -400,15 +400,15 @@ export component PerformanceGraph inherits Rectangle {
                             alignment: space-between;
                             Text {
                                 text: "DirectStorage BypassIO";
-                                font-size: 9px;
+                                font-size: Theme.fs-xs;
                                 color: Theme.text-muted;
                             }
 
                             Text {
                                 text: root.is_directstorage_ready ? "Active" : "Standard Tier 2";
-                                font-size: 9px;
+                                font-size: Theme.fs-xs;
                                 font-weight: 800;
-                                color: root.is_directstorage_ready ? #34d399 : Theme.text-dim;
+                                color: root.is_directstorage_ready ? Theme.success : Theme.text-dim;
                             }
                         }
                     }
@@ -420,17 +420,18 @@ export component PerformanceGraph inherits Rectangle {
         Rectangle {
             height: 24px;
             background: Theme.surface-card;
-            border-radius: 4px;
+            border-radius: Theme.radius-md;
             border-width: 1px;
             border-color: Theme.border-card;
             HorizontalLayout {
-                padding-left: 8px;
+                padding-left: Theme.space-md;
                 Text {
                     text: "Smart Insights: " + root.insights_text;
-                    font-size: 10px;
+                    font-size: Theme.fs-sm;
                     font-weight: 700;
                     color: Theme.text-main;
                     vertical-alignment: center;
+                    overflow: elide;
                 }
             }
         }

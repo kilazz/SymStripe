@@ -2,7 +2,7 @@ use crate::error::{Result, SymStripeError};
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn default_true() -> bool {
     true
@@ -27,6 +27,9 @@ fn default_custom_size_gb() -> String {
 }
 fn default_ram_cache_mb() -> u32 {
     2048 // 2048 MB default RAM cache budget for smooth asset streaming
+}
+fn default_l2_cache_path() -> String {
+    r"C:\ProgramData\SymStripe\L2Cache".to_string()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -68,6 +71,10 @@ pub struct Profile {
     pub pool_codec: i32,
     #[serde(default = "default_false")]
     pub tiered_storage: bool,
+    #[serde(default = "default_l2_cache_path")]
+    pub l2_cache_path: String,
+    #[serde(default = "default_false")]
+    pub l2_cache_enabled: bool,
 }
 
 impl Default for Profile {
@@ -91,6 +98,8 @@ impl Default for Profile {
             pool_ram_cache_mb: 2048,
             pool_codec: 0,
             tiered_storage: false,
+            l2_cache_path: default_l2_cache_path(),
+            l2_cache_enabled: false,
         }
     }
 }
@@ -111,29 +120,59 @@ pub fn get_system_config_dir() -> PathBuf {
     }
 }
 
-pub fn get_config_dir() -> PathBuf {
-    // If running under LocalSystem account (Service), use ProgramData
-    let user_path = get_user_config_dir().join("config.json");
-    if user_path.exists() {
-        get_user_config_dir()
-    } else {
+/// Canonical config directory: a single source of truth shared by both
+/// the interactive GUI and the background service. `ProgramData` is the
+/// shared location; `%APPDATA%` is legacy and read once for migration.
+pub fn canonical_config_dir() -> PathBuf {
+    if fs::create_dir_all(get_system_config_dir()).is_ok() {
         get_system_config_dir()
+    } else {
+        get_user_config_dir()
     }
 }
 
+fn atomic_write(dir: &Path, json: &str) -> Result<()> {
+    fs::create_dir_all(dir).map_err(|e| SymStripeError::Io {
+        context: format!("Failed to create config dir {}", dir.display()),
+        source: e,
+    })?;
+    let path = dir.join("config.json");
+    let tmp = dir.join("config.json.tmp");
+    fs::write(&tmp, json).map_err(|e| SymStripeError::Io {
+        context: format!("Failed to write config temp file {}", tmp.display()),
+        source: e,
+    })?;
+    fs::rename(&tmp, &path).map_err(|e| SymStripeError::Io {
+        context: format!("Failed to rename config file {}", path.display()),
+        source: e,
+    })?;
+    Ok(())
+}
+
+pub fn get_config_dir() -> PathBuf {
+    canonical_config_dir()
+}
+
 pub fn load_config() -> Result<AppConfig> {
-    // Check user appdata first, fallback to ProgramData for service mode
-    for path in [
-        get_user_config_dir().join("config.json"),
-        get_system_config_dir().join("config.json"),
-    ] {
-        if let Ok(content) = fs::read_to_string(&path)
-            && let Ok(cfg) = serde_json::from_str::<AppConfig>(&content)
-            && !cfg.profiles.is_empty()
-        {
-            return Ok(cfg);
-        }
+    // 1) Canonical (ProgramData) location.
+    let canonical_path = get_system_config_dir().join("config.json");
+    if let Ok(content) = fs::read_to_string(&canonical_path)
+        && let Ok(cfg) = serde_json::from_str::<AppConfig>(&content)
+        && !cfg.profiles.is_empty()
+    {
+        return Ok(cfg);
     }
+
+    // 2) Legacy AppData location: migrate to canonical and return.
+    let legacy_path = get_user_config_dir().join("config.json");
+    if let Ok(content) = fs::read_to_string(&legacy_path)
+        && let Ok(cfg) = serde_json::from_str::<AppConfig>(&content)
+        && !cfg.profiles.is_empty()
+    {
+        let _ = save_config(&cfg);
+        return Ok(cfg);
+    }
+
     Ok(AppConfig::default())
 }
 
@@ -143,44 +182,14 @@ pub fn save_config(cfg: &AppConfig) -> Result<()> {
         source: e.to_string(),
     })?;
 
-    // Save to user AppData
-    let u_dir = get_user_config_dir();
-    fs::create_dir_all(&u_dir).map_err(|e| SymStripeError::Io {
-        context: format!("Failed to create config dir {}", u_dir.display()),
-        source: e,
-    })?;
-    let u_path = u_dir.join("config.json");
-    let u_tmp = u_dir.join("config.json.tmp");
-    fs::write(&u_tmp, &json).map_err(|e| SymStripeError::Io {
-        context: format!("Failed to write config temp file {}", u_tmp.display()),
-        source: e,
-    })?;
-    fs::rename(&u_tmp, &u_path).map_err(|e| SymStripeError::Io {
-        context: format!("Failed to rename config file {}", u_path.display()),
-        source: e,
-    })?;
-
-    // Simultaneously sync to ProgramData so background Windows Service sees the latest config
-    let s_dir = get_system_config_dir();
-    fs::create_dir_all(&s_dir).map_err(|e| SymStripeError::Io {
-        context: format!("Failed to create system config dir {}", s_dir.display()),
-        source: e,
-    })?;
-    let s_path = s_dir.join("config.json");
-    let s_tmp = s_dir.join("config.json.tmp");
-    fs::write(&s_tmp, &json).map_err(|e| SymStripeError::Io {
-        context: format!(
-            "Failed to write system config temp file {}",
-            s_tmp.display()
-        ),
-        source: e,
-    })?;
-    fs::rename(&s_tmp, &s_path).map_err(|e| SymStripeError::Io {
-        context: format!("Failed to rename system config file {}", s_path.display()),
-        source: e,
-    })?;
-
-    Ok(())
+    // Single canonical store. If ProgramData is not writable (e.g. a
+    // non-admin user on a locked-down machine) fall back to AppData
+    // instead of silently keeping two divergent copies.
+    if atomic_write(&get_system_config_dir(), &json).is_ok() {
+        return Ok(());
+    }
+    let _ = fs::remove_file(get_system_config_dir().join("config.json.tmp"));
+    atomic_write(&get_user_config_dir(), &json)
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

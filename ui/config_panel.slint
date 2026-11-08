@@ -1,0 +1,589 @@
+﻿import { Theme, Card, CustomButton, ProgressBar } from "theme.slint";
+import { PillTab, FieldRow, PathField, MemberList } from "widgets.slint";
+import { CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+
+export component InPlaceForm inherits VerticalLayout {
+    in-out property <string> primary_path;
+    in property <[StandardListViewItem]> target_drives_list;
+    in-out property <string> min_size_mb_text;
+    in-out property <string> exclusions_text;
+    in-out property <string> media_extensions_text;
+    in-out property <bool> keep_backup;
+    in-out property <bool> aggressive_media;
+    in-out property <bool> ue5_safe_mode;
+    in property <bool> is_processing: false;
+    in property <bool> is_already_striped: false;
+    in property <bool> is_ru: false;
+
+    callback browse_primary_folder() -> string;
+    callback primary_folder_changed(string);
+    callback add_target_drive();
+    callback clear_target_drives();
+    callback consolidate_target_drive();
+    callback auto_detect_threshold(string, string);
+
+    alignment: start;
+    spacing: Theme.space-md;
+
+    Card {
+        title: @tr("PRIMARY DIRECTORY");
+        header-color: Theme.accent-emerald;
+        PathField {
+            path <=> root.primary_path;
+            placeholder: "E:\\Games\\GameTitle";
+            enabled: !root.is_processing;
+            accepted(val) => { root.primary_folder_changed(val); }
+            browse() => { root.browse_primary_folder() }
+        }
+    }
+
+    Card {
+        title: @tr("DESTINATION TARGETS");
+        header-color: Theme.accent-amber;
+        VerticalLayout {
+            spacing: Theme.space-sm;
+            MemberList {
+                items: root.target_drives_list;
+                accent: Theme.accent-amber;
+                box-h: 64px;
+                empty-text: @tr("No targets selected");
+            }
+
+            HorizontalLayout {
+                height: Theme.control-h;
+                spacing: Theme.space-sm;
+                CustomButton {
+                    text: @tr("+ Add Target");
+                    primary-color: Theme.accent-amber;
+                    enabled: !root.is_processing;
+                    clicked => { root.add_target_drive(); }
+                }
+
+                CustomButton {
+                    text: @tr("Consolidate");
+                    primary-color: Theme.surface-nested;
+                    enabled: root.is_already_striped && !root.is_processing;
+                    clicked => { root.consolidate_target_drive(); }
+                }
+
+                CustomButton {
+                    text: @tr("Clear");
+                    primary-color: Theme.surface-nested;
+                    enabled: !root.is_processing;
+                    clicked => { root.clear_target_drives(); }
+                }
+            }
+        }
+    }
+
+    Card {
+        title: @tr("STREAMING RULES");
+        header-color: Theme.accent-emerald;
+        VerticalLayout {
+            spacing: Theme.space-sm;
+
+            FieldRow {
+                label: @tr("Min Size (MB):");
+                label-width: 120px;
+                LineEdit {
+                    width: 60px;
+                    text <=> root.min_size_mb_text;
+                    enabled: !root.is_processing;
+                }
+
+                CustomButton {
+                    text: @tr("Auto");
+                    primary-color: Theme.accent-blue;
+                    enabled: !root.is_processing;
+                    clicked => { root.auto_detect_threshold(root.primary_path, root.exclusions_text); }
+                }
+            }
+
+            FieldRow {
+                label: @tr("Exclusions:");
+                label-width: 120px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> root.exclusions_text;
+                    enabled: !root.is_processing;
+                }
+            }
+
+            FieldRow {
+                label: @tr("Media Exts:");
+                label-width: 120px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> root.media_extensions_text;
+                    enabled: !root.is_processing;
+                }
+            }
+
+            CheckBox {
+                text: @tr("UE5 Safe Mode (.utoc pinned)");
+                checked <=> root.ue5_safe_mode;
+                enabled: !root.is_processing;
+            }
+
+            CheckBox {
+                text: @tr("Retain local .backup copies (Safe Mode)");
+                checked <=> root.keep_backup;
+                enabled: !root.is_processing;
+            }
+
+            CheckBox {
+                text: @tr("Aggressive Media Offload (Video/Audio)");
+                checked <=> root.aggressive_media;
+                enabled: !root.is_processing;
+            }
+        }
+    }
+}
+
+export component PoolForm inherits VerticalLayout {
+    in property <[StandardListViewItem]> pool_members_list;
+    in-out property <int> pool_policy_idx;
+    in-out property <int> pool_stripe_mb;
+    in-out property <string> pool_mount_point;
+    in-out property <string> pool_custom_size_gb_text;
+    in-out property <string> pool_ram_cache_mb_text;
+    in-out property <int> vfs_codec_index;
+    in-out property <bool> tiered_storage_enabled;
+    in-out property <bool> l2_cache_enabled;
+    in-out property <string> l2_cache_path;
+    in-out property <bool> auto_start_enabled;
+    in property <bool> is_pool_mounted: false;
+    in property <bool> is_processing: false;
+    in property <bool> is_ru: false;
+
+    callback add_pool_member();
+    callback clear_pool_members();
+    callback pool_policy_switched(int);
+    callback pool_stripe_changed(int);
+    callback auto_detect_pool_size();
+    callback auto_detect_ram_cache();
+    callback browse_l2_folder() -> string;
+    callback auto_start_toggled(bool);
+
+    alignment: start;
+    spacing: Theme.space-md;
+
+    Card {
+        title: @tr("POOL MEMBERS");
+        header-color: Theme.accent-purple;
+        VerticalLayout {
+            spacing: Theme.space-sm;
+            MemberList {
+                items: root.pool_members_list;
+                accent: Theme.accent-purple;
+                box-h: 72px;
+                empty-text: @tr("No folders selected");
+            }
+
+            HorizontalLayout {
+                height: Theme.control-h;
+                spacing: Theme.space-sm;
+                CustomButton {
+                    text: @tr("+ Add Folder");
+                    primary-color: Theme.accent-purple;
+                    enabled: !root.is_pool_mounted && !root.is_processing;
+                    clicked => { root.add_pool_member(); }
+                }
+
+                CustomButton {
+                    text: @tr("Clear");
+                    primary-color: Theme.surface-nested;
+                    enabled: !root.is_pool_mounted && !root.is_processing;
+                    clicked => { root.clear_pool_members(); }
+                }
+            }
+        }
+    }
+
+    Card {
+        title: @tr("TOPOLOGY & PARAMETERS");
+        header-color: Theme.accent-purple;
+        VerticalLayout {
+            spacing: Theme.space-md;
+
+            HorizontalLayout {
+                height: Theme.control-h;
+                spacing: Theme.space-xs;
+                PillTab {
+                    horizontal-stretch: 1;
+                    text: @tr("📦 Capacity (JBOD)");
+                    active: root.pool_policy_idx == 0;
+                    active-color: Theme.accent-blue;
+                    enabled: !root.is_pool_mounted;
+                    clicked => { root.pool_policy_idx = 0; root.pool_policy_switched(0); }
+                }
+
+                PillTab {
+                    horizontal-stretch: 1;
+                    text: @tr("⚡ Speed (RAID-0)");
+                    active: root.pool_policy_idx == 1;
+                    active-color: Theme.accent-purple;
+                    enabled: !root.is_pool_mounted;
+                    clicked => { root.pool_policy_idx = 1; root.pool_policy_switched(1); }
+                }
+
+                PillTab {
+                    horizontal-stretch: 1;
+                    text: @tr("🪞 Mirror (RAID-1)");
+                    active: root.pool_policy_idx == 2;
+                    active-color: Theme.accent-pink;
+                    enabled: !root.is_pool_mounted;
+                    clicked => { root.pool_policy_idx = 2; root.pool_policy_switched(2); }
+                }
+            }
+
+            if root.pool_policy_idx == 1: HorizontalLayout {
+                height: Theme.control-h;
+                spacing: Theme.space-sm;
+                Text {
+                    text: @tr("Stripe Block:");
+                    width: 110px;
+                    font-size: Theme.fs-md;
+                    color: Theme.text-main;
+                    vertical-alignment: center;
+                }
+
+                PillTab {
+                    width: 64px;
+                    text: "16 MB";
+                    active: root.pool_stripe_mb == 16;
+                    active-color: Theme.accent-purple;
+                    enabled: !root.is_pool_mounted;
+                    clicked => { root.pool_stripe_mb = 16; root.pool_stripe_changed(16); }
+                }
+
+                PillTab {
+                    width: 108px;
+                    text: "★ 64 MB (HDD)";
+                    active: root.pool_stripe_mb == 64;
+                    active-color: Theme.accent-emerald;
+                    enabled: !root.is_pool_mounted;
+                    clicked => { root.pool_stripe_mb = 64; root.pool_stripe_changed(64); }
+                }
+
+                PillTab {
+                    width: 68px;
+                    text: "128 MB";
+                    active: root.pool_stripe_mb == 128;
+                    active-color: Theme.accent-purple;
+                    enabled: !root.is_pool_mounted;
+                    clicked => { root.pool_stripe_mb = 128; root.pool_stripe_changed(128); }
+                }
+            }
+
+            FieldRow {
+                label: @tr("Mount Letter:");
+                label-width: 110px;
+                LineEdit {
+                    width: 44px;
+                    text <=> root.pool_mount_point;
+                    enabled: !root.is_pool_mounted;
+                }
+
+                Text {
+                    text: @tr("Size (GB):");
+                    width: 85px;
+                    font-size: Theme.fs-md;
+                    color: Theme.text-main;
+                    vertical-alignment: center;
+                }
+
+                LineEdit {
+                    width: 60px;
+                    text <=> root.pool_custom_size_gb_text;
+                    enabled: !root.is_pool_mounted;
+                }
+
+                CustomButton {
+                    text: @tr("Auto");
+                    primary-color: Theme.surface-nested;
+                    enabled: !root.is_pool_mounted;
+                    clicked => { root.auto_detect_pool_size(); }
+                }
+            }
+
+            FieldRow {
+                label: @tr("RAM Cache:");
+                label-width: 110px;
+                LineEdit {
+                    width: 70px;
+                    text <=> root.pool_ram_cache_mb_text;
+                    enabled: !root.is_pool_mounted;
+                }
+
+                Text {
+                    text: "MB";
+                    width: 20px;
+                    font-size: Theme.fs-md;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                }
+
+                CustomButton {
+                    text: @tr("Auto Detect");
+                    primary-color: Theme.accent-emerald;
+                    enabled: !root.is_pool_mounted;
+                    clicked => { root.auto_detect_ram_cache(); }
+                }
+            }
+
+            FieldRow {
+                label: @tr("Compression:");
+                label-width: 110px;
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: ["Store (Raw - Max Speed)", "LZ4 (High Speed)", "Zstd ATG (DS 256K)"];
+                    current-index <=> root.vfs_codec_index;
+                    enabled: !root.is_pool_mounted;
+                }
+            }
+
+            VerticalLayout {
+                spacing: Theme.space-sm;
+                CheckBox {
+                    text: @tr("Tiered Storage Mode");
+                    checked <=> root.tiered_storage_enabled;
+                    enabled: !root.is_pool_mounted;
+                }
+
+                CheckBox {
+                    text: @tr("Enable L2 SSD Cache");
+                    checked <=> root.l2_cache_enabled;
+                    enabled: !root.is_pool_mounted;
+                }
+
+                if root.l2_cache_enabled: HorizontalLayout {
+                    height: Theme.control-h;
+                    spacing: Theme.space-sm;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> root.l2_cache_path;
+                        enabled: !root.is_pool_mounted;
+                    }
+
+                    CustomButton {
+                        text: "...";
+                        primary-color: Theme.border-focus;
+                        enabled: !root.is_pool_mounted;
+                        clicked => { root.l2_cache_path = root.browse_l2_folder(); }
+                    }
+                }
+                CheckBox {
+                    text: @tr("Auto-Start with Windows");
+                    checked <=> root.auto_start_enabled;
+                    toggled => { root.auto_start_toggled(self.checked); }
+                }
+            }
+        }
+    }
+}
+
+export component ConfiguratorPanel inherits Rectangle {
+    in-out property <int> active_mode_idx;
+    in-out property <float> progress: 0.0;
+    in property <bool> is_processing: false;
+    in property <bool> is_ru: false;
+
+    // In-Place
+    in-out property <string> primary_path;
+    in property <[StandardListViewItem]> target_drives_list;
+    in-out property <string> min_size_mb_text;
+    in-out property <string> exclusions_text;
+    in-out property <string> media_extensions_text;
+    in-out property <bool> keep_backup;
+    in-out property <bool> aggressive_media;
+    in-out property <bool> ue5_safe_mode;
+    in property <bool> is_already_striped: false;
+
+    // Pool
+    in property <[StandardListViewItem]> pool_members_list;
+    in-out property <int> pool_policy_idx;
+    in-out property <int> pool_stripe_mb;
+    in-out property <string> pool_mount_point;
+    in-out property <string> pool_custom_size_gb_text;
+    in-out property <string> pool_ram_cache_mb_text;
+    in-out property <int> vfs_codec_index;
+    in-out property <bool> tiered_storage_enabled;
+    in-out property <bool> l2_cache_enabled;
+    in-out property <string> l2_cache_path;
+    in-out property <bool> auto_start_enabled;
+    in property <bool> is_pool_mounted: false;
+
+    callback mode_switched(int);
+    callback browse_primary_folder() -> string;
+    callback primary_folder_changed(string);
+    callback add_target_drive();
+    callback clear_target_drives();
+    callback consolidate_target_drive();
+    callback auto_detect_threshold(string, string);
+    callback preview_striping(string, int, string, string, bool, bool, bool);
+    callback apply_striping(string, int, string, string, bool, bool, bool);
+    callback revert_striping(string);
+    callback add_pool_member();
+    callback clear_pool_members();
+    callback pool_policy_switched(int);
+    callback pool_stripe_changed(int);
+    callback auto_detect_pool_size();
+    callback auto_detect_ram_cache();
+    callback browse_l2_folder() -> string;
+    callback mount_pool(string, string, int, bool, float, bool, string);
+    callback unmount_pool();
+    callback auto_start_toggled(bool);
+    callback verify_integrity(string);
+    callback refresh_pool_index();
+    callback run_tiering_scan();
+    callback cancel_current_task();
+
+    background: Theme.surface-dark;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+
+        Rectangle {
+            height: Theme.control-h;
+            background: Theme.surface-nested;
+            border-radius: Theme.radius-md;
+            HorizontalLayout {
+                padding: 2px;
+                spacing: 2px;
+                PillTab {
+                    horizontal-stretch: 1;
+                    text: @tr("🎮 Game Optimizer");
+                    active: root.active_mode_idx == 0;
+                    active-color: Theme.accent-emerald;
+                    clicked => { root.active_mode_idx = 0; root.mode_switched(0); }
+                }
+
+                PillTab {
+                    horizontal-stretch: 1;
+                    text: @tr("💽 Virtual Storage Pool");
+                    active: root.active_mode_idx == 1;
+                    active-color: Theme.accent-purple;
+                    clicked => { root.active_mode_idx = 1; root.mode_switched(1); }
+                }
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            if root.active_mode_idx == 0: InPlaceForm {
+                primary_path <=> root.primary_path;
+                target_drives_list: root.target_drives_list;
+                min_size_mb_text <=> root.min_size_mb_text;
+                exclusions_text <=> root.exclusions_text;
+                media_extensions_text <=> root.media_extensions_text;
+                keep_backup <=> root.keep_backup;
+                aggressive_media <=> root.aggressive_media;
+                ue5_safe_mode <=> root.ue5_safe_mode;
+                is_processing: root.is_processing;
+                is_already_striped: root.is_already_striped;
+                is_ru: root.is_ru;
+                browse_primary_folder() => { root.browse_primary_folder() }
+                primary_folder_changed(val) => { root.primary_folder_changed(val); }
+                add_target_drive => { root.add_target_drive(); }
+                clear_target_drives => { root.clear_target_drives(); }
+                consolidate_target_drive => { root.consolidate_target_drive(); }
+                auto_detect_threshold(p, e) => { root.auto_detect_threshold(p, e); }
+            }
+            if root.active_mode_idx == 1: PoolForm {
+                pool_members_list: root.pool_members_list;
+                pool_policy_idx <=> root.pool_policy_idx;
+                pool_stripe_mb <=> root.pool_stripe_mb;
+                pool_mount_point <=> root.pool_mount_point;
+                pool_custom_size_gb_text <=> root.pool_custom_size_gb_text;
+                pool_ram_cache_mb_text <=> root.pool_ram_cache_mb_text;
+                vfs_codec_index <=> root.vfs_codec_index;
+                tiered_storage_enabled <=> root.tiered_storage_enabled;
+                l2_cache_enabled <=> root.l2_cache_enabled;
+                l2_cache_path <=> root.l2_cache_path;
+                auto_start_enabled <=> root.auto_start_enabled;
+                is_pool_mounted: root.is_pool_mounted;
+                is_processing: root.is_processing;
+                is_ru: root.is_ru;
+                add_pool_member => { root.add_pool_member(); }
+                clear_pool_members => { root.clear_pool_members(); }
+                pool_policy_switched(i) => { root.pool_policy_switched(i); }
+                pool_stripe_changed(i) => { root.pool_stripe_changed(i); }
+                auto_detect_pool_size => { root.auto_detect_pool_size(); }
+                auto_detect_ram_cache => { root.auto_detect_ram_cache(); }
+                browse_l2_folder() => { root.browse_l2_folder() }
+                auto_start_toggled(b) => { root.auto_start_toggled(b); }
+            }
+        }
+
+        if root.active_mode_idx == 0: HorizontalLayout {
+            height: Theme.control-h;
+            spacing: Theme.space-sm;
+            CustomButton {
+                horizontal-stretch: 1;
+                text: @tr("🔍 Preview");
+                primary-color: Theme.surface-nested;
+                enabled: !root.is_processing;
+                clicked => { root.preview_striping(root.primary_path, root.min_size_mb_text.to-float(), root.exclusions_text, root.media_extensions_text, root.keep_backup, root.aggressive_media, root.ue5_safe_mode); }
+            }
+
+            CustomButton {
+                horizontal-stretch: 1;
+                text: @tr("✓ Verify");
+                primary-color: Theme.surface-nested;
+                enabled: !root.is_processing;
+                clicked => { root.verify_integrity(root.primary_path); }
+            }
+        }
+
+        if root.active_mode_idx == 1: HorizontalLayout {
+            height: Theme.control-h;
+            spacing: Theme.space-sm;
+            CustomButton {
+                horizontal-stretch: 1;
+                text: @tr("⟳ Refresh Index");
+                primary-color: Theme.surface-nested;
+                enabled: !root.is_processing;
+                clicked => { root.refresh_pool_index(); }
+            }
+
+            CustomButton {
+                horizontal-stretch: 1;
+                text: @tr("🔥 Tiering Scan");
+                primary-color: Theme.surface-nested;
+                enabled: !root.is_processing;
+                clicked => { root.run_tiering_scan(); }
+            }
+        }
+
+        CustomButton {
+            height: 36px;
+            text: root.active_mode_idx == 1 ? (root.is_pool_mounted ? "🛑 Unmount Pool (" + root.pool_mount_point + ")" : "🚀 Mount Pool (" + root.pool_mount_point + ")") : (root.is_already_striped ? "↩ Revert to Primary" : "🚀 Apply Parallel Striping");
+            primary-color: root.is_pool_mounted ? Theme.primary : Theme.accent-purple;
+            enabled: !root.is_processing;
+            clicked => {
+                if root.active_mode_idx == 1 {
+                    if root.is_pool_mounted { root.unmount_pool(); } else { root.mount_pool(root.pool_mount_point, root.pool_custom_size_gb_text, root.vfs_codec_index, root.tiered_storage_enabled, root.pool_ram_cache_mb_text.to-float(), root.l2_cache_enabled, root.l2_cache_path); }
+                } else {
+                    if root.is_already_striped { root.revert_striping(root.primary_path); } else { root.apply_striping(root.primary_path, root.min_size_mb_text.to-float(), root.exclusions_text, root.media_extensions_text, root.keep_backup, root.aggressive_media, root.ue5_safe_mode); }
+                }
+            }
+        }
+
+        if root.is_processing: CustomButton {
+            height: Theme.control-h;
+            text: @tr("⏹ Cancel Task");
+            primary-color: Theme.primary;
+            clicked => { root.cancel_current_task(); }
+        }
+
+        if root.is_processing || root.progress > 0.0: ProgressBar {
+            value: root.progress;
+            fill-color: Theme.accent-purple;
+        }
+    }
+}
