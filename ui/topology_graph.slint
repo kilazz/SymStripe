@@ -1,0 +1,480 @@
+import { Theme, CustomButton, LegendBadge } from "theme.slint";
+
+export struct TopologyDiskUI {
+    id: int,
+    name: string,
+    bus_type: string,
+    role: string,
+    capacity_total: string,
+    used_pct: float,
+    read_speed: string,
+    write_speed: string,
+    temp_c: string,
+    health_status: string,
+    is_healthy: bool,
+    stream_read_speed: string,
+    stream_write_speed: string,
+}
+
+export component TopologyGraph inherits Rectangle {
+    in property <[TopologyDiskUI]> disks: [];
+    in-out property <int> selected_disk_idx: 0;
+    in property <string> vfs_drive_letter: "Z:";
+    in property <string> vfs_total_capacity: "11 TB";
+    in property <string> vfs_free_capacity: "5.8 TB";
+    in property <string> vfs_agg_read_speed: "0.0 MB/s";
+    in property <string> vfs_agg_write_speed: "0.0 MB/s";
+    in property <bool> is_ue_mode: false;
+    in property <bool> is_ru: false;
+
+    callback disk_selected(int);
+    callback vfs_clicked();
+
+    background: Theme.surface-dark;
+    border-radius: 4px;
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 10px;
+
+        // ==================== LEFT & CENTER: DATAFLOW PIPELINE ====================
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+
+            // Pipeline Header
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.is_ru ? "ГРАФ ТОПОЛОГИИ ПОТОКОВ ДАННЫХ" : "TOPOLOGY DATAFLOW PIPELINE";
+                    font-size: 11px;
+                    font-weight: 800;
+                    color: Theme.accent-cyan;
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    LegendBadge {
+                        badge-color: Theme.accent-cyan;
+                        label: root.is_ru ? "Чтение (Read)" : "Read Stream";
+                    }
+
+                    LegendBadge {
+                        badge-color: Theme.accent-amber;
+                        label: root.is_ru ? "Запись (Write)" : "Write Stream";
+                    }
+                }
+            }
+
+            // Visual Dataflow Canvas (Fluid Resizing)
+            Rectangle {
+                vertical-stretch: 1;
+                background: #111115;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: #23232c;
+
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    alignment: space-between;
+
+                    // 1. Physical Disks Column (Flexible Width)
+                    VerticalLayout {
+                        min-width: 180px;
+                        max-width: 260px;
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+                        alignment: center;
+
+                        for d in root.disks: Rectangle {
+                            height: 68px;
+                            background: root.selected_disk_idx == d.id ? #1c2230 : #17171d;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: root.selected_disk_idx == d.id ? Theme.accent-cyan : #2b2b36;
+
+                            HorizontalLayout {
+                                padding: 6px;
+                                spacing: 8px;
+
+                                // Icon Box
+                                Rectangle {
+                                    width: 38px;
+                                    background: #101014;
+                                    border-radius: 3px;
+                                    border-width: 1px;
+                                    border-color: #24242e;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 1px;
+                                        Text {
+                                            text: d.bus_type == "NVMe" ? "⚡" : (d.bus_type == "HDD" ? "💽" : "💾");
+                                            font-size: 13px;
+                                            horizontal-alignment: center;
+                                        }
+
+                                        Text {
+                                            text: "DISK " + (d.id + 1);
+                                            font-size: 7px;
+                                            font-weight: 800;
+                                            color: Theme.text-dim;
+                                            horizontal-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                // Details
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text {
+                                            text: d.name;
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            color: Theme.text-bright;
+                                            overflow: elide;
+                                        }
+
+                                        Rectangle {
+                                            width: 6px;
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: d.is_healthy ? #34D399 : #EF4444;
+                                            y: 2px;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: d.role;
+                                        font-size: 8px;
+                                        color: Theme.accent-blue;
+                                        overflow: elide;
+                                    }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text {
+                                            text: d.capacity_total + " (" + Math.round(d.used_pct * 100) + "%)";
+                                            font-size: 8px;
+                                            color: Theme.text-muted;
+                                        }
+
+                                        Text {
+                                            text: d.read_speed;
+                                            font-family: "Consolas";
+                                            font-size: 9px;
+                                            font-weight: 700;
+                                            color: Theme.accent-cyan;
+                                        }
+                                    }
+                                }
+                            }
+
+                            TouchArea {
+                                clicked => { root.disk_selected(d.id); }
+                            }
+                        }
+                    }
+
+                    // 2. Center Dataflow Streams
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 20px;
+
+                        for d in root.disks: Rectangle {
+                            height: 24px;
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 2px;
+                                    background: Theme.accent-cyan;
+                                    opacity: 0.5;
+                                }
+
+                                Rectangle {
+                                    height: 18px;
+                                    background: #181c24;
+                                    border-radius: 3px;
+                                    border-width: 1px;
+                                    border-color: Theme.accent-cyan;
+                                    HorizontalLayout {
+                                        padding-left: 5px;
+                                        padding-right: 5px;
+                                        alignment: center;
+                                        Text {
+                                            text: d.stream_read_speed;
+                                            font-family: "Consolas";
+                                            font-size: 8px;
+                                            font-weight: 800;
+                                            color: Theme.accent-cyan;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 2px;
+                                    background: Theme.accent-cyan;
+                                    opacity: 0.5;
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Target Node (Virtual Volume Z: VFS)
+                    VerticalLayout {
+                        min-width: 180px;
+                        max-width: 240px;
+                        horizontal-stretch: 1;
+                        alignment: center;
+
+                        Rectangle {
+                            height: 110px;
+                            background: #141b26;
+                            border-radius: 6px;
+                            border-width: 2px;
+                            border-color: Theme.accent-blue;
+
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 5px;
+                                alignment: center;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Rectangle {
+                                        width: 32px;
+                                        height: 32px;
+                                        background: #0f2744;
+                                        border-radius: 4px;
+                                        Text {
+                                            text: "💽";
+                                            font-size: 16px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Text {
+                                            text: root.vfs_drive_letter + " VFS POOL";
+                                            font-size: 11px;
+                                            font-weight: 800;
+                                            color: Theme.text-bright;
+                                        }
+
+                                        Text {
+                                            text: "SYMSTRIPE ARRAY";
+                                            font-size: 8px;
+                                            font-weight: 700;
+                                            color: Theme.accent-cyan;
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text {
+                                        text: root.vfs_total_capacity + " Total";
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        color: Theme.text-main;
+                                    }
+
+                                    Text {
+                                        text: root.vfs_free_capacity + " Free";
+                                        font-size: 9px;
+                                        color: Theme.accent-emerald;
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 20px;
+                                    background: #0d121a;
+                                    border-radius: 3px;
+                                    HorizontalLayout {
+                                        padding-left: 6px;
+                                        padding-right: 6px;
+                                        alignment: space-between;
+                                        Text {
+                                            text: "Agg R: " + root.vfs_agg_read_speed;
+                                            font-family: "Consolas";
+                                            font-size: 9px;
+                                            font-weight: 700;
+                                            color: Theme.accent-cyan;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Text {
+                                            text: "Agg W: " + root.vfs_agg_write_speed;
+                                            font-family: "Consolas";
+                                            font-size: 9px;
+                                            font-weight: 700;
+                                            color: Theme.accent-amber;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+
+                            TouchArea {
+                                clicked => { root.vfs_clicked(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== RIGHT DETAILS PANEL (INSPECTOR) ====================
+        Rectangle {
+            min-width: 160px;
+            max-width: 210px;
+            background: Theme.surface-card;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: Theme.border-card;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                Text {
+                    text: root.is_ru ? "ПАНЕЛЬ ИНСПЕКТОРА" : "DETAILS PANEL";
+                    font-size: 9px;
+                    font-weight: 800;
+                    color: Theme.accent-blue;
+                }
+
+                if root.disks.length > 0 && root.selected_disk_idx < root.disks.length: VerticalLayout {
+                    spacing: 7px;
+
+                    Text {
+                        text: root.disks[root.selected_disk_idx].name;
+                        font-size: 11px;
+                        font-weight: 800;
+                        color: Theme.text-bright;
+                        overflow: elide;
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.border-subtle;
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.is_ru ? "Емкость:" : "Capacity:";
+                            font-size: 9px;
+                            color: Theme.text-dim;
+                        }
+
+                        Text {
+                            text: root.disks[root.selected_disk_idx].capacity_total;
+                            font-size: 9px;
+                            font-weight: 700;
+                            color: Theme.text-main;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.is_ru ? "Температура:" : "Temp:";
+                            font-size: 9px;
+                            color: Theme.text-dim;
+                        }
+
+                        Text {
+                            text: root.disks[root.selected_disk_idx].temp_c;
+                            font-size: 9px;
+                            font-weight: 800;
+                            color: #34d399;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.is_ru ? "Здоровье:" : "Health:";
+                            font-size: 9px;
+                            color: Theme.text-dim;
+                        }
+
+                        Text {
+                            text: "❤️ " + root.disks[root.selected_disk_idx].health_status;
+                            font-size: 9px;
+                            font-weight: 700;
+                            color: #34d399;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.is_ru ? "Роль:" : "Role:";
+                            font-size: 9px;
+                            color: Theme.text-dim;
+                        }
+
+                        Text {
+                            text: root.disks[root.selected_disk_idx].role;
+                            font-size: 9px;
+                            color: Theme.accent-cyan;
+                            overflow: elide;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: "S.M.A.R.T.:";
+                            font-size: 9px;
+                            color: Theme.text-dim;
+                        }
+
+                        Text {
+                            text: root.disks[root.selected_disk_idx].is_healthy ? "OK" : "ALERT";
+                            font-size: 9px;
+                            font-weight: 800;
+                            color: root.disks[root.selected_disk_idx].is_healthy ? #34d399 : #f87171;
+                        }
+                    }
+
+                    if root.is_ue_mode: Rectangle {
+                        height: 20px;
+                        background: #0f2744;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Theme.accent-blue;
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            alignment: center;
+                            Text {
+                                text: root.is_ru ? "🛡️ UE5 IoStore Safe Mode" : "🛡️ UE5 IoStore Safe Mode";
+                                font-size: 8px;
+                                font-weight: 700;
+                                color: Theme.accent-cyan;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

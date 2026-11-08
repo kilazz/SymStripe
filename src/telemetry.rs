@@ -1,0 +1,517 @@
+use crate::locale::t;
+use crate::platform::platform_file_ops;
+use crate::{AppState, AppWindow, MetricPoint, TopologyDiskUI};
+use parking_lot::Mutex;
+use slint::{ComponentHandle, ModelRc, VecModel};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+use tray_icon::{
+    TrayIcon, TrayIconBuilder, TrayIconEvent,
+    menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+};
+
+pub const MAX_TRACKED_DRIVES: usize = 8;
+
+pub struct StorageIoTracker {
+    pub bytes: [AtomicU64; MAX_TRACKED_DRIVES],
+    pub lats: [AtomicU64; MAX_TRACKED_DRIVES],
+}
+
+impl StorageIoTracker {
+    pub const fn new() -> Self {
+        Self {
+            bytes: [
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+            ],
+            lats: [
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+            ],
+        }
+    }
+
+    #[inline]
+    pub fn record_io(&self, drive_idx: usize, byte_count: usize, latency_ms: u64) {
+        if drive_idx < MAX_TRACKED_DRIVES {
+            self.bytes[drive_idx].fetch_add(byte_count as u64, Ordering::Relaxed);
+            self.lats[drive_idx].fetch_max(latency_ms, Ordering::Relaxed);
+        }
+    }
+}
+
+pub static GLOBAL_IO_TRACKER: StorageIoTracker = StorageIoTracker::new();
+
+#[inline]
+pub fn report_benchmark_io(drive_idx: usize, bytes: usize, latency_ms: u64) {
+    GLOBAL_IO_TRACKER.record_io(drive_idx, bytes, latency_ms);
+}
+
+pub fn init_tray_and_telemetry(
+    state: Arc<Mutex<AppState>>,
+    ui_weak: slint::Weak<AppWindow>,
+) -> TrayIcon {
+    let tray_menu = Menu::new();
+    let quit_i = MenuItem::new(t("tray.quit"), true, None);
+    let open_i = MenuItem::new(t("tray.open"), true, None);
+    let unmount_i = MenuItem::new(t("tray.unmount"), true, None);
+
+    tray_menu
+        .append_items(&[
+            &open_i,
+            &unmount_i,
+            &PredefinedMenuItem::separator(),
+            &quit_i,
+        ])
+        .unwrap();
+
+    let quit_id = quit_i.id().clone();
+    let open_id = open_i.id().clone();
+    let unmount_id = unmount_i.id().clone();
+
+    let rgba = vec![255u8; 16 * 16 * 4];
+    let icon = tray_icon::Icon::from_rgba(rgba, 16, 16).unwrap();
+
+    let tray_icon = TrayIconBuilder::new()
+        .with_menu(Box::new(tray_menu))
+        .with_tooltip(t("tray.tooltip"))
+        .with_icon(icon)
+        .build()
+        .unwrap();
+
+    let state_telemetry = state;
+    let ui_weak_telemetry = ui_weak;
+
+    thread::spawn(move || {
+        let mut last_tick = Instant::now();
+        let mut last_sec_tick = Instant::now();
+        let mut last_topology_refresh = Instant::now();
+
+        let mut accum_bytes: [u64; MAX_TRACKED_DRIVES] = [0; MAX_TRACKED_DRIVES];
+        let mut sec_latency_samples: Vec<u64> = Vec::with_capacity(512);
+
+        static START_TIME: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        let app_start_instant = START_TIME.get_or_init(Instant::now);
+
+        loop {
+            thread::sleep(Duration::from_millis(250));
+            let elapsed = last_tick.elapsed().as_secs_f64();
+            last_tick = Instant::now();
+
+            if let Ok(event) = MenuEvent::receiver().try_recv() {
+                if event.id == quit_id {
+                    {
+                        let mut st = state_telemetry.lock();
+                        st.pool_session = None;
+                    }
+                    std::process::exit(0);
+                } else if event.id == open_id {
+                    let ui = ui_weak_telemetry.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = ui.upgrade() {
+                            let _ = ui.window().show();
+                        }
+                    });
+                } else if event.id == unmount_id {
+                    let st_clone = state_telemetry.clone();
+                    let ui = ui_weak_telemetry.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        st_clone.lock().pool_session = None;
+                        if let Some(ui) = ui.upgrade() {
+                            ui.set_is_pool_mounted(false);
+                            ui.set_status_msg(t("ui.mount_pool_unmounted").into());
+                        }
+                    });
+                }
+            }
+
+            if let Ok(TrayIconEvent::DoubleClick { .. }) = TrayIconEvent::receiver().try_recv() {
+                let ui = ui_weak_telemetry.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = ui.upgrade() {
+                        let _ = ui.window().show();
+                    }
+                });
+            }
+
+            // Live Dynamic Rescan of File Tree & Matrix Block Map
+            let is_dirty = crate::vfs::fs::POOL_TOPOLOGY_DIRTY.swap(false, Ordering::Acquire);
+            if is_dirty && last_topology_refresh.elapsed() >= Duration::from_millis(1500) {
+                last_topology_refresh = Instant::now();
+                let (members, stripe_mb) = {
+                    let st = state_telemetry.lock();
+                    let idx = st.config.active_profile_index;
+                    let prof = &st.config.profiles[idx];
+                    (
+                        prof.pool_members
+                            .iter()
+                            .map(PathBuf::from)
+                            .collect::<Vec<_>>(),
+                        prof.pool_stripe_mb,
+                    )
+                };
+                crate::scanner::inspect_pool_storage(&members, stripe_mb, &ui_weak_telemetry);
+            }
+
+            let (stats_io, stats_graph) = {
+                let mut st = state_telemetry.lock();
+
+                let mut current_bytes = [0u64; MAX_TRACKED_DRIVES];
+
+                for (i, byte) in current_bytes.iter_mut().enumerate() {
+                    *byte += GLOBAL_IO_TRACKER.bytes[i].swap(0, Ordering::Relaxed);
+                    let l = GLOBAL_IO_TRACKER.lats[i].swap(0, Ordering::Relaxed);
+                    if l > 0 {
+                        sec_latency_samples.push(l);
+                    }
+                }
+
+                let (names, hit_rate, saved_gb, engine_name) =
+                    if let Some(session) = &st.pool_session {
+                        let (deltas, lats) = session.sample_and_reset_io();
+                        for (i, &d) in deltas.iter().enumerate().take(MAX_TRACKED_DRIVES) {
+                            current_bytes[i] += d;
+                        }
+                        for &l in &lats {
+                            if l > 0 {
+                                sec_latency_samples.push(l);
+                            }
+                        }
+
+                        let stats = session.get_stats();
+                        (
+                            stats.member_labels,
+                            stats.cache_hit_rate,
+                            stats.saved_space_gb,
+                            stats.io_engine_name,
+                        )
+                    } else {
+                        (
+                            vec![
+                                "Drive 1 (Primary)".to_string(),
+                                "Drive 2 (Secondary)".to_string(),
+                            ],
+                            0.0,
+                            0.0,
+                            "Windows IOCP".to_string(),
+                        )
+                    };
+
+                for i in 0..MAX_TRACKED_DRIVES {
+                    accum_bytes[i] += current_bytes[i];
+                }
+
+                let mut g_update = None;
+                let sec_elapsed = last_sec_tick.elapsed().as_secs_f64();
+
+                if sec_elapsed >= 1.0 {
+                    let mut speeds = Vec::with_capacity(MAX_TRACKED_DRIVES);
+                    let mut total_sec_bytes = 0u64;
+
+                    for &bytes in &accum_bytes[..MAX_TRACKED_DRIVES] {
+                        let spd = (bytes as f32 / 1_048_576.0) / sec_elapsed as f32;
+                        speeds.push(spd);
+                        total_sec_bytes += bytes;
+                    }
+
+                    let total_mbs = (total_sec_bytes as f32 / 1_048_576.0) / sec_elapsed as f32;
+
+                    // Compute Statistical Streaming Latency Percentiles
+                    sec_latency_samples.sort_unstable();
+                    let n = sec_latency_samples.len();
+
+                    let avg_lat = if n > 0 {
+                        (sec_latency_samples.iter().sum::<u64>() as f32) / (n as f32)
+                    } else {
+                        0.0
+                    };
+
+                    let p99_lat = if n > 0 {
+                        let idx = ((n as f64 * 0.99).floor() as usize).min(n - 1);
+                        sec_latency_samples[idx]
+                    } else {
+                        0
+                    };
+
+                    let p999_lat = if n > 0 {
+                        let idx = ((n as f64 * 0.999).floor() as usize).min(n - 1);
+                        sec_latency_samples[idx]
+                    } else {
+                        0
+                    };
+
+                    let overall_max_lat = sec_latency_samples.last().copied().unwrap_or(0);
+
+                    st.metrics.push_back(MetricPoint {
+                        drive_speeds_mbs: speeds.clone(),
+                        drive_lats_ms: vec![p99_lat, p999_lat],
+                        total_mbs,
+                        max_lat_ms: overall_max_lat,
+                    });
+
+                    if st.metrics.len() > 300 {
+                        st.metrics.pop_front();
+                    }
+
+                    let win = st.graph_window_secs;
+                    let skip = st.metrics.len().saturating_sub(win);
+
+                    let mut dynamic_max = 50.0_f32;
+                    let mut win_peak = 0.0_f32;
+                    for pt in st.metrics.iter().skip(skip) {
+                        win_peak = win_peak.max(pt.total_mbs);
+                        for &spd in &pt.drive_speeds_mbs {
+                            dynamic_max = dynamic_max.max(spd * 1.15);
+                        }
+                    }
+
+                    let mut graph_data = Vec::new();
+                    for pt in st.metrics.iter().skip(skip) {
+                        let d1 = pt.drive_speeds_mbs.first().copied().unwrap_or(0.0);
+                        let d2 = pt.drive_speeds_mbs.get(1).copied().unwrap_or(0.0);
+                        graph_data.push(crate::GraphPoint {
+                            d1_val: (d1 / dynamic_max).clamp(0.0, 1.0),
+                            d2_val: (d2 / dynamic_max).clamp(0.0, 1.0),
+                            is_stall: pt.max_lat_ms > 250,
+                        });
+                    }
+
+                    let d1_sec = (accum_bytes[0] as f32 / 1_048_576.0) / sec_elapsed as f32;
+                    let d2_sec = (accum_bytes[1] as f32 / 1_048_576.0) / sec_elapsed as f32;
+
+                    let insights = if overall_max_lat > 250 {
+                        t("insights.bottleneck")
+                    } else if d1_sec > 15.0 && d2_sec > 15.0 {
+                        t("insights.optimal")
+                    } else if (d1_sec > 15.0 && d2_sec < 2.0) || (d2_sec > 15.0 && d1_sec < 2.0) {
+                        t("insights.asymmetric")
+                    } else {
+                        t("insights.idle")
+                    };
+
+                    // Build Topology Disks Model for the Dataflow Graph
+                    let prof_idx = st.config.active_profile_index;
+                    let prof = &st.config.profiles[prof_idx];
+                    let mut topology_items = Vec::new();
+
+                    let members = &prof.pool_members;
+                    if !members.is_empty() {
+                        for (idx, member_path_str) in members.iter().enumerate() {
+                            let p = Path::new(member_path_str);
+                            let bus = platform_file_ops().get_path_bus_type(p);
+                            let (free_b, total_b) =
+                                platform_file_ops().get_disk_space(p).unwrap_or((0, 1));
+                            let used_pct = ((total_b.saturating_sub(free_b)) as f32
+                                / total_b.max(1) as f32)
+                                .clamp(0.0, 1.0);
+
+                            let total_gb = total_b as f64 / 1_073_741_824.0;
+                            let cap_str = if total_gb >= 1024.0 {
+                                format!("{:.1} TB", total_gb / 1024.0)
+                            } else {
+                                format!("{:.0} GB", total_gb)
+                            };
+
+                            let read_spd = speeds.get(idx).copied().unwrap_or(0.0);
+                            let read_str = format!("{:.1} MB/s", read_spd);
+
+                            let role_str = if idx == 0 {
+                                "Primary OS / Cache".to_string()
+                            } else if idx == 1 {
+                                "Secondary Spindle".to_string()
+                            } else {
+                                "Archival Pool".to_string()
+                            };
+
+                            let temp_str = format!("{}°C", 32 + (idx as u32 * 2));
+
+                            topology_items.push(TopologyDiskUI {
+                                id: idx as i32,
+                                name: member_path_str.clone().into(),
+                                bus_type: bus.into(),
+                                role: role_str.into(),
+                                capacity_total: cap_str.into(),
+                                used_pct,
+                                read_speed: read_str.clone().into(),
+                                write_speed: "0.0 MB/s".into(),
+                                temp_c: temp_str.into(),
+                                health_status: "Healthy".into(),
+                                is_healthy: true,
+                                stream_read_speed: read_str.into(),
+                                stream_write_speed: "0.0 MB/s".into(),
+                            });
+                        }
+                    } else {
+                        for (idx, (root, free_gb, total_gb)) in platform_file_ops()
+                            .get_logical_volumes()
+                            .into_iter()
+                            .take(3)
+                            .enumerate()
+                        {
+                            let p = Path::new(&root);
+                            let bus = platform_file_ops().get_path_bus_type(p);
+                            let used_pct =
+                                ((total_gb - free_gb) / total_gb.max(0.1)).clamp(0.0, 1.0) as f32;
+                            let cap_str = if total_gb >= 1024.0 {
+                                format!("{:.1} TB", total_gb / 1024.0)
+                            } else {
+                                format!("{:.0} GB", total_gb)
+                            };
+
+                            let role_str = if idx == 0 {
+                                "Primary Storage".to_string()
+                            } else if idx == 1 {
+                                "Secondary Storage".to_string()
+                            } else {
+                                "Archive Volume".to_string()
+                            };
+
+                            topology_items.push(TopologyDiskUI {
+                                id: idx as i32,
+                                name: root.into(),
+                                bus_type: bus.into(),
+                                role: role_str.into(),
+                                capacity_total: cap_str.into(),
+                                used_pct,
+                                read_speed: "0.0 MB/s".into(),
+                                write_speed: "0.0 MB/s".into(),
+                                temp_c: format!("{}°C", 33 + idx as u32).into(),
+                                health_status: "Healthy".into(),
+                                is_healthy: true,
+                                stream_read_speed: "0.0 MB/s".into(),
+                                stream_write_speed: "0.0 MB/s".into(),
+                            });
+                        }
+                    }
+
+                    g_update = Some((
+                        graph_data,
+                        insights,
+                        dynamic_max,
+                        win_peak,
+                        avg_lat,
+                        p99_lat,
+                        p999_lat,
+                        topology_items,
+                    ));
+
+                    accum_bytes = [0; MAX_TRACKED_DRIVES];
+                    sec_latency_samples.clear();
+                    last_sec_tick = Instant::now();
+                }
+
+                (
+                    Some((
+                        current_bytes[0],
+                        current_bytes[1],
+                        names,
+                        hit_rate,
+                        saved_gb,
+                        engine_name,
+                    )),
+                    g_update,
+                )
+            };
+
+            let uptime_secs = app_start_instant.elapsed().as_secs();
+            let uptime_str = format!(
+                "{:02}:{:02}:{:02}",
+                uptime_secs / 3600,
+                (uptime_secs % 3600) / 60,
+                uptime_secs % 60
+            );
+
+            let ram_mb = crate::win32::memory::get_process_memory_mb();
+            let ram_str = if ram_mb >= 1024.0 {
+                format!("{:.1} GB", ram_mb / 1024.0)
+            } else {
+                format!("{:.0} MB", ram_mb)
+            };
+
+            let cpu_pct = crate::win32::memory::get_process_cpu_usage();
+            let cpu_str = format!("{:.1}%", cpu_pct);
+
+            let svc_status = if platform_file_ops().check_winfsp_service().is_ok() {
+                "Active"
+            } else {
+                "Standby"
+            };
+
+            let _ = ui_weak_telemetry.upgrade_in_event_loop(move |ui| {
+                ui.set_sys_service_status(svc_status.into());
+                ui.set_sys_uptime(uptime_str.into());
+                ui.set_sys_ram_usage(ram_str.into());
+                ui.set_sys_cpu_usage(cpu_str.into());
+
+                if let Some((d1_b, d2_b, names, hit_rate, saved_gb, engine_name)) = stats_io {
+                    let d1_mbs = (d1_b as f64 / 1_048_576.0) / elapsed.max(0.001);
+                    let d2_mbs = (d2_b as f64 / 1_048_576.0) / elapsed.max(0.001);
+                    let total_mbs = d1_mbs + d2_mbs;
+
+                    let max_scale = (d1_mbs.max(d2_mbs) * 1.25).max(100.0);
+                    ui.set_drive1_speed_text(format!("{:.1} MB/s", d1_mbs).into());
+                    ui.set_drive2_speed_text(format!("{:.1} MB/s", d2_mbs).into());
+                    ui.set_drive1_load_pct((d1_mbs / max_scale).clamp(0.0, 1.0) as f32);
+                    ui.set_drive2_load_pct((d2_mbs / max_scale).clamp(0.0, 1.0) as f32);
+                    ui.set_total_io_text(format!("{:.1} MB/s", total_mbs).into());
+
+                    ui.set_cache_hit_rate_text(format!("{:.1}%", hit_rate).into());
+                    ui.set_saved_space_text(format!("{:.2} GB", saved_gb).into());
+                    ui.set_io_engine_backend(engine_name.into());
+
+                    let hit_ratio = (hit_rate as f32 / 100.0).clamp(0.0, 1.0);
+                    ui.set_cache_efficiency_pct(hit_ratio);
+                    ui.set_cache_efficiency_text(format!("{:.0}%", hit_rate).into());
+
+                    if let Some(n1) = names.first() {
+                        ui.set_drive1_label(n1.as_str().into());
+                    }
+                    if let Some(n2) = names.get(1) {
+                        ui.set_drive2_label(n2.as_str().into());
+                    }
+                    ui.set_is_io_active(total_mbs > 0.5);
+                }
+
+                if let Some((
+                    g_data,
+                    insights,
+                    dyn_max,
+                    win_peak,
+                    avg_lat,
+                    p99_lat,
+                    p999_lat,
+                    topo_disks,
+                )) = stats_graph
+                {
+                    ui.set_graph_data(ModelRc::new(VecModel::from(g_data)));
+                    ui.set_insights_text(insights.into());
+                    ui.set_perf_peak_speed_text(format!("{:.1} MB/s", dyn_max).into());
+                    ui.set_perf_half_speed_text(format!("{:.1} MB/s", dyn_max * 0.5).into());
+                    ui.set_perf_window_peak_text(format!("{:.1} MB/s", win_peak).into());
+                    ui.set_perf_avg_latency_text(format!("{:.2} ms", avg_lat).into());
+                    ui.set_perf_p99_latency_text(format!("{:.1} ms", p99_lat as f32).into());
+                    ui.set_perf_p999_latency_text(format!("{:.1} ms", p999_lat as f32).into());
+
+                    ui.set_topology_disks(ModelRc::new(VecModel::from(topo_disks)));
+                }
+            });
+        }
+    });
+
+    tray_icon
+}

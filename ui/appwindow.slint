@@ -1,0 +1,991 @@
+import {
+    CheckBox,
+    ComboBox,
+    LineEdit,
+    ScrollView,
+    TextEdit,
+    ListView,
+} from "std-widgets.slint";
+
+import {
+    Theme,
+    StripeBlockUI,
+    GraphPoint,
+    Card,
+    CustomButton,
+    LegendBadge,
+} from "theme.slint";
+import { BlockMap } from "block_map.slint";
+import { PerformanceGraph } from "performance_graph.slint";
+import { TelemetryPanel } from "telemetry_panel.slint";
+import { TopologyGraph, TopologyDiskUI } from "topology_graph.slint";
+import {
+    DiagnosticsView,
+    VolumeDiagUI,
+    SmartDiskUI,
+} from "diagnostics_view.slint";
+
+export { StripeBlockUI, GraphPoint, VolumeDiagUI, SmartDiskUI, TopologyDiskUI }
+export component AppWindow inherits Window {
+    title: "SymStripe";
+    min-width: 960px;
+    min-height: 600px;
+    preferred-width: 1200px;
+    preferred-height: 820px;
+    background: Theme.app-bg;
+
+    // Fluid Resizable Splitters
+    in-out property <length> left_panel_width: 380px;
+    in-out property <length> bottom_drawer_height: 220px;
+
+    // Language state
+    in-out property <bool> language_menu_open: false;
+    in-out property <string> current_locale: "en";
+    in-out property <int> active_locale_idx: 0; // 0 = EN, 1 = RU
+    property <bool> is_ru: root.active_locale_idx == 1;
+
+    // Profiles & Mode
+    in-out property <[string]> profile_names: ["Default Profile"];
+    in-out property <int> active_profile_idx: 0;
+    in-out property <int> active_mode_idx: 1;
+
+    // Navigation View Switcher: 0 = Pipeline Graph, 1 = Block Matrix, 2 = Performance, 3 = Diagnostics, 4 = File Tree
+    in-out property <int> right_display_mode: 0;
+
+    // System Resource Footer Telemetry
+    in-out property <string> sys_service_status: "Active";
+    in-out property <string> sys_cpu_usage: "0.0%";
+    in-out property <string> sys_ram_usage: "0 MB";
+    in-out property <string> sys_uptime: "00:00:00";
+
+    // Dataflow Topology Graph Properties
+    in-out property <[TopologyDiskUI]> topology_disks: [];
+    in-out property <int> selected_disk_idx: 0;
+    in-out property <string> vfs_drive_letter: "Z:";
+    in-out property <string> vfs_total_capacity: "—";
+    in-out property <string> vfs_free_capacity: "—";
+    in-out property <string> vfs_agg_read_speed: "0.0 MB/s";
+    in-out property <string> vfs_agg_write_speed: "0.0 MB/s";
+
+    // In-Place Paradigm Properties
+    in-out property <string> primary_path: "";
+    in-out property <[StandardListViewItem]> target_drives_list: [];
+    in-out property <string> min_size_mb_text: "64";
+    in-out property <string> exclusions_text: "exe, dll, pdb, utoc, sig";
+    in-out property <string> media_extensions_text: "bik, bk2, mp4, fsb, pck, wem";
+    in-out property <bool> keep_backup: true;
+    in-out property <bool> aggressive_media: false;
+    in-out property <bool> ue5_safe_mode: true;
+    in-out property <bool> is_already_striped: false;
+
+    // Virtual Storage Pool Properties
+    in-out property <[StandardListViewItem]> pool_members_list: [];
+    in-out property <int> pool_policy_idx: 1;
+    in-out property <int> pool_stripe_mb: 64;
+    in-out property <string> pool_mount_point: "Z:";
+    in-out property <string> pool_custom_size_gb_text: "0";
+    in-out property <string> pool_ram_cache_mb_text: "2048";
+    in-out property <bool> is_pool_mounted: false;
+
+    // Advanced Engine Features
+    in-out property <int> vfs_codec_index: 0;
+    in-out property <bool> tiered_storage_enabled: false;
+    in-out property <bool> l2_cache_enabled: false;
+    in-out property <string> l2_cache_path: "C:\\ProgramData\\SymStripe\\L2Cache";
+    in-out property <bool> auto_start_enabled: false;
+    in-out property <string> cache_hit_rate_text: "0.0%";
+    in-out property <string> saved_space_text: "0.00 GB";
+    in-out property <string> io_engine_backend: "Windows IOCP";
+
+    // Live Spindle Telemetry Properties
+    in-out property <string> drive1_label: "Drive 1 (Primary)";
+    in-out property <string> drive2_label: "Drive 2 (Secondary)";
+    in-out property <string> drive1_speed_text: "0.0 MB/s";
+    in-out property <string> drive2_speed_text: "0.0 MB/s";
+    in-out property <float> drive1_load_pct: 0.0;
+    in-out property <float> drive2_load_pct: 0.0;
+    in-out property <string> total_io_text: "0.0 MB/s";
+    in-out property <bool> is_io_active: false;
+
+    // Graph & Percentile Latencies
+    in-out property <[GraphPoint]> graph_data: [];
+    in-out property <string> insights_text: "⚪ System Idle";
+    in-out property <string> perf_peak_speed_text: "50.0 MB/s";
+    in-out property <string> perf_half_speed_text: "25.0 MB/s";
+    in-out property <string> perf_window_peak_text: "0.0 MB/s";
+    in-out property <string> perf_avg_latency_text: "0.15 ms";
+    in-out property <string> perf_p99_latency_text: "0.8 ms";
+    in-out property <string> perf_p999_latency_text: "18.5 ms";
+    in-out property <float> cache_efficiency_pct: 0.91;
+    in-out property <string> cache_efficiency_text: "91%";
+    in-out property <bool> is_directstorage_ready: true;
+
+    // Diagnostics Data
+    in-out property <[VolumeDiagUI]> volume_diagnostics: [];
+    in-out property <[SmartDiskUI]> smart_diagnostics: [];
+    in-out property <string> bench_ram_bandwidth: "—";
+    in-out property <string> bench_cold_io: "—";
+    in-out property <string> bench_warm_io: "—";
+    in-out property <string> bench_parallel_speed: "—";
+    in-out property <string> bench_boost_pct: "—";
+    in-out property <string> bench_streaming_iops: "—";
+    in-out property <string> bench_avg_latency: "—";
+    in-out property <int> bench_stalls_count: 0;
+    in-out property <bool> has_bench_results: false;
+
+    // Status & Logs
+    in-out property <string> smart_alert_text: "";
+    in-out property <float> progress: 0.0;
+    in-out property <bool> is_processing: false;
+    in-out property <string> log_text: "System initialized. Ready.\n";
+    in-out property <string> status_msg: "Ready";
+    in-out property <string> summary_text: "Ready for analysis.";
+    in-out property <[StandardListViewItem]> file_list: [];
+    in-out property <[StripeBlockUI]> visualizer_blocks: [];
+    in-out property <int> selected_block_idx: -1;
+    in-out property <int> density_mode_idx: 0;
+
+    // Callbacks
+    callback profile_selected(int);
+    callback create_profile();
+    callback delete_profile();
+    callback mode_switched(int);
+    callback browse_primary_folder() -> string;
+    callback primary_folder_changed(string);
+    callback add_target_drive();
+    callback clear_target_drives();
+    callback consolidate_target_drive();
+    callback auto_detect_threshold(string, string);
+    callback auto_detect_pool_size();
+    callback verify_integrity(string);
+    callback preview_striping(string, int, string, string, bool, bool, bool);
+    callback apply_striping(string, int, string, string, bool, bool, bool);
+    callback revert_striping(string);
+
+    callback add_pool_member();
+    callback clear_pool_members();
+    callback pool_policy_switched(int);
+    callback pool_stripe_changed(int);
+    callback auto_detect_ram_cache();
+    callback browse_l2_folder() -> string;
+    callback mount_pool(string, string, int, bool, float, bool, string);
+    callback unmount_pool();
+    callback refresh_pool_index();
+    callback run_tiering_scan();
+    callback scan_drives();
+    callback run_benchmark();
+    callback auto_start_toggled(bool);
+    callback block_clicked(int);
+    callback copy_ai_report();
+    callback set_graph_window(int);
+    callback language_switched(string);
+    callback purge_standby_cache();
+    callback disk_selected(int);
+
+    // ==================== MAIN RESIZABLE LAYOUT ====================
+    VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+
+        // TOP HEADER
+        Rectangle {
+            height: 40px;
+            background: Theme.surface-dark;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 1px;
+                    Text {
+                        text: "SymStripe";
+                        font-size: 13px;
+                        font-weight: 800;
+                        color: Theme.text-bright;
+                    }
+
+                    Text {
+                        text: root.is_ru ? "Параллельное ускорение хранилища" : "Parallel Storage Accelerator";
+                        font-size: 9px;
+                        color: Theme.accent-cyan;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: center;
+
+                    // Language Toggle
+                    Text {
+                        text: "[EN]";
+                        font-size: 11px;
+                        font-weight: 800;
+                        color: root.active_locale_idx == 0 ? Theme.accent-cyan : Theme.text-dim;
+                        vertical-alignment: center;
+                        TouchArea {
+                            clicked => {
+                                root.active_locale_idx = 0;
+                                root.current_locale = "en";
+                                root.language_switched("en");
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "/";
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "[RU]";
+                        font-size: 11px;
+                        font-weight: 800;
+                        color: root.active_locale_idx == 1 ? Theme.accent-cyan : Theme.text-dim;
+                        vertical-alignment: center;
+                        TouchArea {
+                            clicked => {
+                                root.active_locale_idx = 1;
+                                root.current_locale = "ru";
+                                root.language_switched("ru");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== WORKSPACE (SPLIT VIEW) ====================
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            // CONFIGURATOR PANEL
+            Rectangle {
+                width: root.left_panel_width;
+                background: Theme.surface-dark;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+
+                    // Mode Switcher Tabs
+                    Rectangle {
+                        height: 28px;
+                        background: Theme.surface-nested;
+                        border-radius: 4px;
+                        HorizontalLayout {
+                            padding: 2px;
+                            spacing: 2px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                background: root.active_mode_idx == 0 ? Theme.accent-emerald : transparent;
+                                border-radius: 3px;
+                                Text {
+                                    text: root.is_ru ? "🎮 Оптимизатор папки" : "🎮 Game Optimizer";
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    color: root.active_mode_idx == 0 ? #fff : Theme.text-muted;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                TouchArea {
+                                    clicked => { root.active_mode_idx = 0; root.mode_switched(0); }
+                                }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                background: root.active_mode_idx == 1 ? Theme.accent-purple : transparent;
+                                border-radius: 3px;
+                                Text {
+                                    text: root.is_ru ? "💽 Виртуальный пул" : "💽 Virtual Storage Pool";
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    color: root.active_mode_idx == 1 ? #fff : Theme.text-muted;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                TouchArea {
+                                    clicked => { root.active_mode_idx = 1; root.mode_switched(1); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Configurator Form Content (Scrollable)
+                    ScrollView {
+                        vertical-stretch: 1;
+                        if root.active_mode_idx == 0: VerticalLayout {
+                            spacing: 8px;
+                            Card {
+                                title: root.is_ru ? "ОСНОВНАЯ ПАПКА" : "PRIMARY DIRECTORY";
+                                LineEdit {
+                                    text <=> root.primary_path;
+                                    placeholder-text: "E:\\Games\\GameTitle";
+                                }
+                            }
+
+                            Card {
+                                title: root.is_ru ? "ПРАВИЛА СТРИМИНГА" : "STREAMING RULES";
+
+                                VerticalLayout {
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 6px;
+                                        Text {
+                                            width: 120px;
+                                            text: root.is_ru ? "Мин. размер (МБ):" : "Min Size (MB):";
+                                            font-size: 11px;
+                                            color: Theme.text-main;
+                                            vertical-alignment: center;
+                                        }
+
+                                        LineEdit {
+                                            width: 60px;
+                                            text <=> root.min_size_mb_text;
+                                        }
+
+                                        CustomButton {
+                                            text: root.is_ru ? "Авто" : "Auto";
+                                            primary-color: Theme.accent-blue;
+                                            clicked => { root.auto_detect_threshold(root.primary_path, root.exclusions_text); }
+                                        }
+
+                                        // FIX: Unbind max-width constraint for Left Panel
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 6px;
+                                        Text {
+                                            width: 120px;
+                                            text: root.is_ru ? "Исключения:" : "Exclusions:";
+                                            font-size: 11px;
+                                            color: Theme.text-main;
+                                            vertical-alignment: center;
+                                        }
+
+                                        LineEdit {
+                                            horizontal-stretch: 1;
+                                            text <=> root.exclusions_text;
+                                        }
+                                    }
+
+                                    CheckBox {
+                                        text: root.is_ru ? "Режим UE5 Safe Mode (.utoc на SSD)" : "UE5 Safe Mode (.utoc pinned)";
+                                        checked <=> root.ue5_safe_mode;
+                                    }
+
+                                    CheckBox {
+                                        text: root.is_ru ? "Сохранять .backup (Safe Mode)" : "Retain .backup copies";
+                                        checked <=> root.keep_backup;
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.active_mode_idx == 1: VerticalLayout {
+                            spacing: 8px;
+                            Card {
+                                title: root.is_ru ? "УЧАСТНИКИ ПУЛА" : "POOL MEMBERS";
+                                ListView {
+                                    for item in root.pool_members_list: Rectangle {
+                                        height: 20px;
+                                        Text {
+                                            text: item.text;
+                                            font-family: "Consolas";
+                                            font-size: 10px;
+                                            color: Theme.accent-purple;
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    CustomButton {
+                                        text: "+ Add";
+                                        primary-color: Theme.accent-purple;
+                                        clicked => { root.add_pool_member(); }
+                                    }
+
+                                    CustomButton {
+                                        text: "Clear";
+                                        primary-color: Theme.surface-nested;
+                                        clicked => { root.clear_pool_members(); }
+                                    }
+
+                                    // FIX: Unbind max-width constraint
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+                            }
+
+                            Card {
+                                title: root.is_ru ? "ПАРАМЕТРЫ ПУЛА" : "POOL CONFIGURATION";
+
+                                VerticalLayout {
+                                    spacing: 6px;
+
+                                    if root.pool_policy_idx == 1: HorizontalLayout {
+                                        height: 26px;
+                                        spacing: 6px;
+                                        Text {
+                                            text: root.is_ru ? "Размер блока:" : "Stripe Block:";
+                                            width: 110px;
+                                            font-size: 11px;
+                                            color: Theme.text-main;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            width: 55px;
+                                            background: root.pool_stripe_mb == 16 ? Theme.accent-purple : Theme.surface-nested;
+                                            border-radius: 2px;
+                                            border-width: 1px;
+                                            border-color: root.pool_stripe_mb == 16 ? #c084fc : Theme.border-card;
+                                            Text {
+                                                text: "16 MB";
+                                                font-size: 10px;
+                                                font-weight: 700;
+                                                color: Theme.text-bright;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+
+                                            TouchArea {
+                                                enabled: !root.is_pool_mounted;
+                                                clicked => { root.pool_stripe_mb = 16; root.pool_stripe_changed(16); }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: 100px;
+                                            background: root.pool_stripe_mb == 64 ? Theme.accent-emerald : Theme.surface-nested;
+                                            border-radius: 2px;
+                                            border-width: 1px;
+                                            border-color: root.pool_stripe_mb == 64 ? #34d399 : Theme.border-card;
+                                            Text {
+                                                text: "★ 64 MB (HDD)";
+                                                font-size: 10px;
+                                                font-weight: 700;
+                                                color: Theme.text-bright;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+
+                                            TouchArea {
+                                                enabled: !root.is_pool_mounted;
+                                                clicked => { root.pool_stripe_mb = 64; root.pool_stripe_changed(64); }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: 60px;
+                                            background: root.pool_stripe_mb == 128 ? Theme.accent-purple : Theme.surface-nested;
+                                            border-radius: 2px;
+                                            border-width: 1px;
+                                            border-color: root.pool_stripe_mb == 128 ? #c084fc : Theme.border-card;
+                                            Text {
+                                                text: "128 MB";
+                                                font-size: 10px;
+                                                font-weight: 700;
+                                                color: Theme.text-bright;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+
+                                            TouchArea {
+                                                enabled: !root.is_pool_mounted;
+                                                clicked => { root.pool_stripe_mb = 128; root.pool_stripe_changed(128); }
+                                            }
+                                        }
+
+                                        // FIX: Allows the Stripe row to flex infinitely
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: root.is_ru ? "Буква тома:" : "Mount Letter:";
+                                            width: 110px;
+                                            font-size: 11px;
+                                            color: Theme.text-main;
+                                            vertical-alignment: center;
+                                        }
+
+                                        LineEdit {
+                                            width: 44px;
+                                            text <=> root.pool_mount_point;
+                                            enabled: !root.is_pool_mounted;
+                                        }
+
+                                        Text {
+                                            text: root.is_ru ? "Емкость (ГБ):" : "Size (GB):";
+                                            width: 85px;
+                                            font-size: 11px;
+                                            color: Theme.text-main;
+                                            vertical-alignment: center;
+                                        }
+
+                                        LineEdit {
+                                            width: 60px;
+                                            text <=> root.pool_custom_size_gb_text;
+                                            enabled: !root.is_pool_mounted;
+                                        }
+
+                                        CustomButton {
+                                            text: root.is_ru ? "Авто" : "Auto";
+                                            primary-color: Theme.surface-nested;
+                                            enabled: !root.is_pool_mounted;
+                                            clicked => { root.auto_detect_pool_size(); }
+                                        }
+
+                                        // FIX: Unbind max-width constraint
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: root.is_ru ? "Кэш RAM:" : "RAM Cache:";
+                                            width: 110px;
+                                            font-size: 11px;
+                                            color: Theme.text-main;
+                                            vertical-alignment: center;
+                                        }
+
+                                        LineEdit {
+                                            width: 70px;
+                                            text <=> root.pool_ram_cache_mb_text;
+                                            enabled: !root.is_pool_mounted;
+                                        }
+
+                                        Text {
+                                            text: "MB";
+                                            width: 20px;
+                                            font-size: 11px;
+                                            color: Theme.text-muted;
+                                            vertical-alignment: center;
+                                        }
+
+                                        CustomButton {
+                                            text: root.is_ru ? "Авто-выбор" : "Auto Detect";
+                                            primary-color: Theme.accent-emerald;
+                                            enabled: !root.is_pool_mounted;
+                                            clicked => { root.auto_detect_ram_cache(); }
+                                        }
+
+                                        // FIX: Unbind max-width constraint
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+
+                                    CheckBox {
+                                        text: root.is_ru ? "Многоуровневый тиринг" : "Tiered Storage";
+                                        checked <=> root.tiered_storage_enabled;
+                                    }
+
+                                    CheckBox {
+                                        text: root.is_ru ? "Автозапуск с Windows" : "Auto-Start with Windows";
+                                        checked <=> root.auto_start_enabled;
+                                        toggled => { root.auto_start_toggled(self.checked); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Pinned Action Button
+                    CustomButton {
+                        height: 36px;
+                        text: root.active_mode_idx == 1 ? (root.is_pool_mounted ? "🛑 Unmount Pool (" + root.pool_mount_point + ")" : "🚀 Mount Pool (" + root.pool_mount_point + ")") : (root.is_already_striped ? "↩ Revert to Primary" : "🚀 Apply Parallel Striping");
+                        primary-color: root.is_pool_mounted ? Theme.primary : Theme.accent-purple;
+                        clicked => {
+                            if root.active_mode_idx == 1 {
+                                if root.is_pool_mounted { root.unmount_pool(); } else { root.mount_pool(root.pool_mount_point, root.pool_custom_size_gb_text, root.vfs_codec_index, root.tiered_storage_enabled, root.pool_ram_cache_mb_text.to-float(), root.l2_cache_enabled, root.l2_cache_path); }
+                            } else {
+                                if root.is_already_striped { root.revert_striping(root.primary_path); } else { root.apply_striping(root.primary_path, 64, root.exclusions_text, root.media_extensions_text, root.keep_backup, false, root.ue5_safe_mode); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Interactive Horizontal Splitter
+            Rectangle {
+                width: 8px;
+                background: transparent;
+                Rectangle {
+                    x: 2px;
+                    width: 4px;
+                    background: h_touch.has-hover ? Theme.accent-blue : Theme.border-subtle;
+                    border-radius: 2px;
+                }
+
+                h_touch := TouchArea {
+                    mouse-cursor: col-resize;
+                    moved => { root.left_panel_width = max(280px, min(650px, root.left_panel_width + (self.mouse-x - self.pressed-x))); }
+                }
+            }
+
+            // ==================== RIGHT OBSERVABILITY WORKSPACE ====================
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+
+                // View Switcher Tabs
+                Rectangle {
+                    height: 30px;
+                    background: Theme.surface-dark;
+                    border-radius: 4px;
+
+                    HorizontalLayout {
+                        padding: 2px;
+                        spacing: 4px;
+
+                        Rectangle {
+                            width: 130px;
+                            background: root.right_display_mode == 0 ? Theme.accent-cyan : Theme.surface-nested;
+                            border-radius: 3px;
+                            Text {
+                                text: "⚡ Pipeline Graph";
+                                font-size: 10px;
+                                font-weight: 800;
+                                color: root.right_display_mode == 0 ? #0f172a : Theme.text-bright;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            TouchArea {
+                                clicked => { root.right_display_mode = 0; }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 110px;
+                            background: root.right_display_mode == 1 ? Theme.accent-purple : Theme.surface-nested;
+                            border-radius: 3px;
+                            Text {
+                                text: "💽 Block Matrix";
+                                font-size: 10px;
+                                font-weight: 800;
+                                color: #fff;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            TouchArea {
+                                clicked => { root.right_display_mode = 1; }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 110px;
+                            background: root.right_display_mode == 2 ? Theme.accent-emerald : Theme.surface-nested;
+                            border-radius: 3px;
+                            Text {
+                                text: "📈 Performance";
+                                font-size: 10px;
+                                font-weight: 800;
+                                color: #fff;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            TouchArea {
+                                clicked => { root.right_display_mode = 2; }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 110px;
+                            background: root.right_display_mode == 3 ? Theme.accent-blue : Theme.surface-nested;
+                            border-radius: 3px;
+                            Text {
+                                text: "🩺 Diagnostics";
+                                font-size: 10px;
+                                font-weight: 800;
+                                color: #fff;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            TouchArea {
+                                clicked => { root.right_display_mode = 3; }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 100px;
+                            background: root.right_display_mode == 4 ? Theme.border-focus : Theme.surface-nested;
+                            border-radius: 3px;
+                            Text {
+                                text: "📁 File Tree";
+                                font-size: 10px;
+                                font-weight: 800;
+                                color: #fff;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            TouchArea {
+                                clicked => { root.right_display_mode = 4; }
+                            }
+                        }
+
+                        // FIX: Explicitly tell Slint layout solver this row can expand infinitely
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: transparent;
+                        }
+                    }
+                }
+
+                // Top Workspace View Container (Fluid Stretch)
+                Rectangle {
+                    vertical-stretch: 1;
+                    if root.right_display_mode == 0: TopologyGraph {
+                        disks: root.topology_disks;
+                        selected_disk_idx <=> root.selected_disk_idx;
+                        vfs_drive_letter: root.pool_mount_point;
+                        vfs_total_capacity: root.vfs_total_capacity;
+                        vfs_free_capacity: root.vfs_free_capacity;
+                        vfs_agg_read_speed: root.perf_peak_speed_text;
+                        vfs_agg_write_speed: "0.0 MB/s";
+                        is_ue_mode: root.ue5_safe_mode;
+                        is_ru: root.is_ru;
+                        disk_selected(idx) => { root.disk_selected(idx); }
+                    }
+
+                    if root.right_display_mode == 1: BlockMap {
+                        blocks: root.visualizer_blocks;
+                        selected_block_idx <=> root.selected_block_idx;
+                        density_mode_idx <=> root.density_mode_idx;
+                        is_ru: root.is_ru;
+                        block_clicked(idx) => { root.block_clicked(idx); }
+                    }
+
+                    if root.right_display_mode == 2: PerformanceGraph {
+                        data: root.graph_data;
+                        insights_text: root.insights_text;
+                        peak_speed_text: root.perf_peak_speed_text;
+                        half_speed_text: root.perf_half_speed_text;
+                        window_peak_text: root.perf_window_peak_text;
+                        avg_latency_text: root.perf_avg_latency_text;
+                        p99_latency_text: root.perf_p99_latency_text;
+                        p999_latency_text: root.perf_p999_latency_text;
+                        cache_efficiency_pct: root.cache_efficiency_pct;
+                        cache_efficiency_text: root.cache_efficiency_text;
+                        is_directstorage_ready: root.is_directstorage_ready;
+                        is_ru: root.is_ru;
+                        copy_ai_report => { root.copy_ai_report(); }
+                        set_window(w) => { root.set_graph_window(w); }
+                        run_profile_60s => { root.run_benchmark(); }
+                    }
+
+                    if root.right_display_mode == 3: DiagnosticsView {
+                        volumes: root.volume_diagnostics;
+                        smart_disks: root.smart_diagnostics;
+                        ram_bandwidth: root.bench_ram_bandwidth;
+                        cold_io: root.bench_cold_io;
+                        warm_io: root.bench_warm_io;
+                        parallel_speed: root.bench_parallel_speed;
+                        boost_pct: root.bench_boost_pct;
+                        streaming_iops: root.bench_streaming_iops;
+                        avg_latency: root.bench_avg_latency;
+                        stalls_count: root.bench_stalls_count;
+                        has_bench_results: root.has_bench_results;
+                        is_processing: root.is_processing;
+                        is_ru: root.is_ru;
+                        scan_drives => { root.scan_drives(); }
+                        run_benchmark => { root.run_benchmark(); }
+                        copy_ai_report => { root.copy_ai_report(); }
+                        purge_standby_cache => { root.purge_standby_cache(); }
+                    }
+
+                    if root.right_display_mode == 4: ListView {
+                        for item in root.file_list: Rectangle {
+                            height: 22px;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                Text {
+                                    text: item.text;
+                                    font-family: "Consolas";
+                                    font-size: 11px;
+                                    color: Theme.text-main;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Interactive Vertical Splitter Bar
+                Rectangle {
+                    height: 8px;
+                    background: transparent;
+                    Rectangle {
+                        y: 2px;
+                        height: 4px;
+                        background: v_touch.has-hover ? Theme.accent-blue : Theme.border-subtle;
+                        border-radius: 2px;
+                    }
+
+                    v_touch := TouchArea {
+                        mouse-cursor: row-resize;
+                        moved => { root.bottom_drawer_height = max(110px, min(450px, root.bottom_drawer_height - (self.mouse-y - self.pressed-y))); }
+                    }
+                }
+
+                // BOTTOM TELEMETRY & LOG DRAWER
+                Rectangle {
+                    height: root.bottom_drawer_height;
+                    VerticalLayout {
+                        spacing: 6px;
+                        Rectangle {
+                            vertical-stretch: 1;
+                            background: Theme.surface-nested;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: Theme.border-card;
+
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 4px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text {
+                                        text: root.is_ru ? "СИСТЕМНЫЙ ЖУРНАЛ ВЫПОЛНЕНИЯ" : "SYSTEM EXECUTION LOG";
+                                        font-size: 10px;
+                                        font-weight: 800;
+                                        color: Theme.accent-amber;
+                                    }
+
+                                    Text {
+                                        text: root.is_ru ? "Очистить" : "Clear Log";
+                                        font-size: 10px;
+                                        color: Theme.text-dim;
+                                        TouchArea {
+                                            clicked => { root.log_text = ""; }
+                                        }
+                                    }
+                                }
+
+                                TextEdit {
+                                    text <=> root.log_text;
+                                    read-only: true;
+                                    font-family: "Consolas";
+                                    font-size: 11px;
+                                }
+                            }
+                        }
+
+                        TelemetryPanel {
+                            drive1_label: root.drive1_label;
+                            drive2_label: root.drive2_label;
+                            drive1_speed_text: root.drive1_speed_text;
+                            drive2_speed_text: root.drive2_speed_text;
+                            drive1_load_pct: root.drive1_load_pct;
+                            drive2_load_pct: root.drive2_load_pct;
+                            total_io_text: root.total_io_text;
+                            is_io_active: root.is_io_active;
+                            cache_hit_rate_text: root.cache_hit_rate_text;
+                            saved_space_text: root.saved_space_text;
+                            io_engine_name: root.io_engine_backend;
+                            is_ru: root.is_ru;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== SYSTEM RESOURCE FOOTER STATUS BAR ====================
+        Rectangle {
+            height: 24px;
+            background: #101014;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    Text {
+                        text: "SymStripe Service: " + root.sys_service_status;
+                        font-size: 10px;
+                        font-weight: 800;
+                        color: root.sys_service_status == "Active" ? #34d399 : #f87171;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "//  CPU: " + root.sys_cpu_usage;
+                        font-family: "Consolas";
+                        font-size: 10px;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "//  RAM: " + root.sys_ram_usage;
+                        font-family: "Consolas";
+                        font-size: 10px;
+                        color: Theme.accent-cyan;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "//  Uptime: " + root.sys_uptime;
+                        font-family: "Consolas";
+                        font-size: 10px;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: root.status_msg;
+                    font-size: 10px;
+                    font-weight: 700;
+                    color: Theme.accent-emerald;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

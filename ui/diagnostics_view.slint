@@ -1,0 +1,479 @@
+import { Theme, CustomButton } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export struct VolumeDiagUI {
+    root: string,
+    bus_type: string,
+    is_bypassio_supported: bool,
+    bypassio_reason: string,
+    free_gb: string,
+    total_gb: string,
+}
+
+export struct SmartDiskUI {
+    name: string,
+    media_type: string,
+    health_status: string,
+    is_healthy: bool,
+}
+
+export component DiagnosticsView inherits Rectangle {
+    in property <[VolumeDiagUI]> volumes: [];
+    in property <[SmartDiskUI]> smart_disks: [];
+
+    in property <string> ram_bandwidth: "—";
+    in property <string> cold_io: "—";
+    in property <string> warm_io: "—";
+    in property <string> parallel_speed: "—";
+    in property <string> boost_pct: "—";
+    in property <string> streaming_iops: "—";
+    in property <string> avg_latency: "—";
+    in property <int> stalls_count: 0;
+    in property <bool> has_bench_results: false;
+    in property <bool> is_processing: false;
+    in property <bool> is_ru: false;
+
+    callback scan_drives();
+    callback run_benchmark();
+    callback copy_ai_report();
+    callback purge_standby_cache();
+
+    background: Theme.surface-dark;
+    border-radius: 4px;
+
+    ScrollView {
+        VerticalLayout {
+            padding: 12px;
+            spacing: 12px;
+
+            // SECTION 1: TOOLBAR
+            Rectangle {
+                height: 42px;
+                background: Theme.surface-card;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.border-card;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    alignment: space-between;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: root.is_ru ? "ДИАГНОСТИКА ХРАНИЛИЩА И ЯДРА" : "STORAGE & HARDWARE KERNEL DIAGNOSTICS";
+                            font-size: 11px;
+                            font-weight: 800;
+                            color: Theme.accent-cyan;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: center;
+
+                        CustomButton {
+                            text: root.is_ru ? "🔄 Сканировать диски" : "🔄 Rescan Hardware";
+                            primary-color: Theme.surface-nested;
+                            enabled: !root.is_processing;
+                            clicked => { root.scan_drives(); }
+                        }
+
+                        CustomButton {
+                            text: root.is_ru ? "🧹 Сброс Standby кэша" : "🧹 Purge Standby Cache";
+                            primary-color: Theme.accent-purple;
+                            enabled: !root.is_processing;
+                            clicked => { root.purge_standby_cache(); }
+                        }
+
+                        CustomButton {
+                            text: root.is_ru ? "⚡ Бенчмарк хранилища" : "⚡ Run Storage Benchmark";
+                            primary-color: Theme.accent-amber;
+                            enabled: !root.is_processing;
+                            clicked => { root.run_benchmark(); }
+                        }
+
+                        CustomButton {
+                            text: root.is_ru ? "📋 Отчёт AI" : "📋 Copy AI Diagnostics";
+                            primary-color: Theme.surface-nested;
+                            clicked => { root.copy_ai_report(); }
+                        }
+                    }
+                }
+            }
+
+            // SECTION 2: DIRECTSTORAGE BYPASSIO
+            Rectangle {
+                background: Theme.surface-card;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.border-card;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.is_ru ? "СОВМЕСТИМОСТЬ DIRECTSTORAGE BYPASSIO И ТОМОВ" : "DIRECTSTORAGE BYPASSIO & HARDWARE NVMe DMA";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: Theme.text-bright;
+                        }
+
+                        Text {
+                            text: "FSCTL_MANAGE_BYPASS_IO Query";
+                            font-size: 10px;
+                            color: Theme.text-dim;
+                        }
+                    }
+
+                    if root.volumes.length == 0: Text {
+                        text: root.is_ru ? "Нет данных. Нажмите 'Сканировать диски' для опроса." : "No volume data. Click 'Rescan Hardware' to query storage stack.";
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                    }
+
+                    for vol in root.volumes: Rectangle {
+                        height: 46px;
+                        background: Theme.surface-nested;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 12px;
+                            alignment: space-between;
+
+                            // Fixed Left: Letter + Bus Badge
+                            HorizontalLayout {
+                                width: 110px;
+                                spacing: 8px;
+                                alignment: start;
+
+                                Rectangle {
+                                    width: 40px;
+                                    height: 26px;
+                                    background: Theme.surface-card;
+                                    border-radius: 3px;
+                                    border-width: 1px;
+                                    border-color: Theme.border-card;
+                                    Text {
+                                        text: vol.root;
+                                        font-family: "Consolas";
+                                        font-size: 12px;
+                                        font-weight: 800;
+                                        color: Theme.accent-blue;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 60px;
+                                    height: 24px;
+                                    background: vol.bus_type == "NVMe" ? #0e3746 : #23272e;
+                                    border-radius: 3px;
+                                    border-width: 1px;
+                                    border-color: vol.bus_type == "NVMe" ? Theme.accent-cyan : Theme.border-card;
+                                    Text {
+                                        text: vol.bus_type;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        color: vol.bus_type == "NVMe" ? Theme.accent-cyan : Theme.text-muted;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            // Flexible Center: Details
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: vol.bypassio_reason;
+                                    font-size: 11px;
+                                    color: vol.is_bypassio_supported ? #86efac : Theme.text-main;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    text: (root.is_ru ? "Свободно: " : "Space: ") + vol.free_gb + (root.is_ru ? " из " : " of ") + vol.total_gb;
+                                    font-size: 10px;
+                                    color: Theme.text-dim;
+                                }
+                            }
+
+                            // Fixed Right: BypassIO Badge
+                            Rectangle {
+                                width: 145px;
+                                height: 26px;
+                                background: vol.is_bypassio_supported ? #064e3b : #1f2229;
+                                border-radius: 3px;
+                                border-width: 1px;
+                                border-color: vol.is_bypassio_supported ? Theme.accent-emerald : Theme.border-card;
+                                Text {
+                                    text: vol.is_bypassio_supported ? (root.is_ru ? "🟢 BYPASSIO АКТИВЕН" : "🟢 BYPASSIO ACTIVE") : (root.is_ru ? "⚪ СТАНДАРТНЫЙ I/O" : "⚪ STANDARD STREAM");
+                                    font-size: 10px;
+                                    font-weight: 800;
+                                    color: vol.is_bypassio_supported ? #34d399 : #94a3b8;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // SECTION 3: S.M.A.R.T. HARDWARE HEALTH
+            Rectangle {
+                background: Theme.surface-card;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.border-card;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.is_ru ? "ФИЗИЧЕСКИЕ ДИСКИ И ЗДОРОВЬЕ S.M.A.R.T." : "PHYSICAL DRIVES & S.M.A.R.T. HEALTH";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: Theme.text-bright;
+                        }
+
+                        Text {
+                            text: "Predictive Failure Analysis (IOCTL)";
+                            font-size: 10px;
+                            color: Theme.text-dim;
+                        }
+                    }
+
+                    if root.smart_disks.length == 0: Text {
+                        text: root.is_ru ? "Нет данных по физическим дискам." : "No physical disks queried yet.";
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                    }
+
+                    for disk in root.smart_disks: Rectangle {
+                        height: 42px;
+                        background: Theme.surface-nested;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: disk.is_healthy ? Theme.border-subtle : Theme.primary;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            alignment: space-between;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text {
+                                    text: "💽 " + disk.name;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    color: Theme.text-main;
+                                    overflow: elide;
+                                }
+                            }
+
+                            Rectangle {
+                                width: 70px;
+                                height: 22px;
+                                background: Theme.surface-card;
+                                border-radius: 3px;
+                                border-width: 1px;
+                                border-color: Theme.border-card;
+                                Text {
+                                    text: disk.media_type;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    color: Theme.text-muted;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                width: 140px;
+                                height: 24px;
+                                background: disk.is_healthy ? #064e3b : #450a0a;
+                                border-radius: 3px;
+                                border-width: 1px;
+                                border-color: disk.is_healthy ? Theme.accent-emerald : Theme.primary;
+                                Text {
+                                    text: disk.is_healthy ? (root.is_ru ? "● ИСПРАВЕН (OK)" : "● HEALTHY (OK)") : (root.is_ru ? "▲ ВНИМАНИЕ (СБОЙ)" : "▲ WARNING (ALERT)");
+                                    font-size: 10px;
+                                    font-weight: 800;
+                                    color: disk.is_healthy ? #34d399 : #f87171;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // SECTION 4: BENCHMARK TILES
+            Rectangle {
+                background: Theme.surface-card;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.border-card;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.is_ru ? "РЕЗУЛЬТАТЫ ТЕСТИРОВАНИЯ ХРАНИЛИЩА" : "STORAGE ACCELERATION BENCHMARK RESULTS";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: Theme.accent-amber;
+                        }
+
+                        if root.has_bench_results: Text {
+                            text: "Direct I/O Sector-Aligned (4096B)";
+                            font-size: 10px;
+                            color: Theme.text-dim;
+                        }
+                    }
+
+                    if !root.has_bench_results: Text {
+                        text: root.is_ru ? "Тестирование ещё не запускалось. Нажмите '⚡ Бенчмарк хранилища' выше." : "Benchmark not executed yet. Click '⚡ Run Storage Benchmark' above to profile memory and IOPS.";
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                    }
+
+                    if root.has_bench_results: HorizontalLayout {
+                        spacing: 8px;
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 60px;
+                            background: Theme.surface-nested;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: Theme.border-card;
+                            VerticalLayout {
+                                padding: 6px;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: root.is_ru ? "Пропускная способность RAM" : "RAM Bandwidth";
+                                    font-size: 10px;
+                                    color: Theme.text-muted;
+                                }
+
+                                Text {
+                                    text: root.ram_bandwidth;
+                                    font-family: "Consolas";
+                                    font-size: 13px;
+                                    font-weight: 800;
+                                    color: Theme.accent-cyan;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 60px;
+                            background: Theme.surface-nested;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: Theme.border-card;
+                            VerticalLayout {
+                                padding: 6px;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: root.is_ru ? "Холодный / Теплый I/O" : "Cold / Warm I/O";
+                                    font-size: 10px;
+                                    color: Theme.text-muted;
+                                }
+
+                                Text {
+                                    text: root.cold_io + " / " + root.warm_io;
+                                    font-family: "Consolas";
+                                    font-size: 12px;
+                                    font-weight: 800;
+                                    color: Theme.accent-blue;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 60px;
+                            background: Theme.surface-nested;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: Theme.border-card;
+                            VerticalLayout {
+                                padding: 6px;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: root.is_ru ? "Параллельное чтение (Буст)" : "Parallel Read (Boost)";
+                                    font-size: 10px;
+                                    color: Theme.text-muted;
+                                }
+
+                                Text {
+                                    text: root.parallel_speed + " (" + root.boost_pct + ")";
+                                    font-family: "Consolas";
+                                    font-size: 12px;
+                                    font-weight: 800;
+                                    color: Theme.accent-emerald;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 60px;
+                            background: Theme.surface-nested;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: root.stalls_count > 0 ? Theme.primary : Theme.border-card;
+                            VerticalLayout {
+                                padding: 6px;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: root.is_ru ? "Стриминг IOPS / Зависания" : "Streaming IOPS / Stalls";
+                                    font-size: 10px;
+                                    color: Theme.text-muted;
+                                }
+
+                                Text {
+                                    text: root.streaming_iops + " / " + root.stalls_count + (root.is_ru ? " лагов" : " stalls");
+                                    font-family: "Consolas";
+                                    font-size: 12px;
+                                    font-weight: 800;
+                                    color: root.stalls_count > 0 ? #f87171 : Theme.accent-cyan;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
