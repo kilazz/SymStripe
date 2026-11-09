@@ -617,11 +617,11 @@ msgstr "--- ФИЗИЧЕСКИЕ ДИСКИ И СТАТУС S.M.A.R.T. ---"
 msgid "Querying hardware S.M.A.R.T. status..."
 msgstr "Опрос аппаратного состояния S.M.A.R.T...."
 
-msgid "⚠️ S.M.A.R.T. Alert detected on one or more drives!"
-msgstr "⚠️ Предупреждение S.M.A.R.T. на одном или нескольких дисках!"
+msgid "S.M.A.R.T. Alert detected on one or more drives!"
+msgstr "Предупреждение S.M.A.R.T. на одном или нескольких дисках!"
 
-msgid "✅ All queried physical drives report Healthy S.M.A.R.T. status."
-msgstr "✅ Все опрошенные физические диски исправны (Healthy S.M.A.R.T.)."
+msgid "All queried physical drives report Healthy S.M.A.R.T. status."
+msgstr "Все опрошенные физические диски исправны (Healthy S.M.A.R.T.)."
 
 msgid "--- DIRECTSTORAGE BYPASSIO STATUS ---"
 msgstr "--- СТАТУС DIRECTSTORAGE BYPASSIO ---"
