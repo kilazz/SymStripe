@@ -106,7 +106,9 @@ pub fn bind_preview(app: &AppWindow, state: Arc<Mutex<AppState>>, weak: slint::W
                                 drive_name: "Drive 1 (Primary)".into(),
                                 status_str: "Retained Locally".into(),
                                 color_drive: get_drive_color(0),
+                                color_heat: slint::Color::from_rgb_u8(14, 165, 233),
                                 is_cached: false,
+                                heat_level: 0,
                             });
                             chunk_counter += 1;
                         }
@@ -156,7 +158,9 @@ pub fn bind_preview(app: &AppWindow, state: Arc<Mutex<AppState>>, weak: slint::W
                                     .into(),
                                     status_str: "Relocated (Parallel Extent)".into(),
                                     color_drive: get_drive_color(t_idx),
+                                    color_heat: slint::Color::from_rgb_u8(14, 165, 233),
                                     is_cached: false,
+                                    heat_level: 0,
                                 });
                                 chunk_counter += 1;
                             }

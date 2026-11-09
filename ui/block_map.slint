@@ -1,11 +1,12 @@
 ﻿import { Theme, StripeBlockUI, LegendBadge } from "theme.slint";
-import { BoxTab, EmptyState } from "widgets.slint";
+import { BoxTab, EmptyState, PillTab } from "widgets.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export component BlockMap inherits Rectangle {
     in property <[StripeBlockUI]> blocks: [];
     in-out property <int> selected_block_idx: -1;
     in-out property <int> density_mode_idx: 0;
+    in-out property <int> palette_mode_idx: 0; // 0 = Disks, 1 = Heatmap
     in property <bool> is_ru: false;
 
     callback block_clicked(int);
@@ -15,7 +16,7 @@ export component BlockMap inherits Rectangle {
 
     map-focus-scope := FocusScope {
         property <length> avail-w: max(200px, self.width - 32px);
-        property <length> avail-h: max(150px, self.height - 130px);
+        property <length> avail-h: max(150px, self.height - 145px);
         property <int> total-n: max(1, root.blocks.length);
 
         property <float> est-pitch-val: Math.sqrt((self.avail-w / 1px) * (self.avail-h / 1px) / self.total-n);
@@ -64,6 +65,7 @@ export component BlockMap inherits Rectangle {
             padding: Theme.space-lg;
             spacing: Theme.space-md;
 
+            // Header Bar: Title, Dynamic Legend and Mode/Density Switchers
             HorizontalLayout {
                 height: Theme.control-h;
                 spacing: Theme.space-lg;
@@ -71,7 +73,7 @@ export component BlockMap inherits Rectangle {
 
                 HorizontalLayout {
                     height: Theme.control-h;
-                    spacing: Theme.space-lg;
+                    spacing: Theme.space-md;
                     alignment: center;
 
                     Text {
@@ -84,84 +86,141 @@ export component BlockMap inherits Rectangle {
                         overflow: elide;
                     }
 
-                    LegendBadge {
-                        badge-color: Theme.accent-blue;
-                        label: @tr("Drive 1 (Primary)");
+                    // Dynamic Legend based on Palette Mode
+                    if root.palette_mode_idx == 0: HorizontalLayout {
+                        spacing: Theme.space-md;
+                        alignment: center;
+
+                        LegendBadge {
+                            badge-color: Theme.accent-blue;
+                            label: @tr("Drive 1 (Primary)");
+                        }
+
+                        LegendBadge {
+                            badge-color: Theme.accent-purple;
+                            label: @tr("Drive 2 (Secondary)");
+                        }
+
+                        LegendBadge {
+                            badge-color: Theme.accent-amber;
+                            label: @tr("Drive 3+");
+                        }
+
+                        LegendBadge {
+                            badge-color: Theme.accent-emerald;
+                            label: @tr("RAM Accelerated");
+                        }
                     }
 
-                    LegendBadge {
-                        badge-color: Theme.accent-purple;
-                        label: @tr("Drive 2 (Secondary)");
-                    }
+                    if root.palette_mode_idx == 1: HorizontalLayout {
+                        spacing: Theme.space-md;
+                        alignment: center;
 
-                    LegendBadge {
-                        badge-color: Theme.accent-amber;
-                        label: @tr("Drive 3+");
-                    }
+                        LegendBadge {
+                            badge-color: #1E293B;
+                            label: "Cold";
+                        }
 
-                    LegendBadge {
-                        badge-color: Theme.accent-emerald;
-                        label: @tr("RAM Accelerated");
+                        LegendBadge {
+                            badge-color: #0EA5E9;
+                            label: "Accessed";
+                        }
+
+                        LegendBadge {
+                            badge-color: #10B981;
+                            label: "Active";
+                        }
+
+                        LegendBadge {
+                            badge-color: #F59E0B;
+                            label: "Warm";
+                        }
+
+                        LegendBadge {
+                            badge-color: #EF4444;
+                            label: "Hot";
+                        }
                     }
                 }
 
                 HorizontalLayout {
                     height: Theme.control-h;
-                    spacing: Theme.space-xs;
+                    spacing: Theme.space-sm;
                     alignment: center;
 
-                    BoxTab {
-                        width: 56px;
-                        text: @tr("Auto");
-                        active: root.density_mode_idx == 0;
-                        active-color: Theme.accent-cyan;
-                        clicked => {
-                            root.density_mode_idx = 0;
+                    // Palette Switcher: Disks vs Heatmap
+                    HorizontalLayout {
+                        spacing: 2px;
+                        BoxTab {
+                            width: 60px;
+                            text: "Disks";
+                            active: root.palette_mode_idx == 0;
+                            active-color: Theme.accent-blue;
+                            clicked => { root.palette_mode_idx = 0; }
+                        }
+
+                        BoxTab {
+                            width: 70px;
+                            text: "Heatmap";
+                            active: root.palette_mode_idx == 1;
+                            active-color: Theme.accent-amber;
+                            clicked => { root.palette_mode_idx = 1; }
                         }
                     }
 
-                    BoxTab {
-                        width: 44px;
-                        text: "3px";
-                        active: root.density_mode_idx == 1;
-                        active-color: Theme.accent-cyan;
-                        clicked => {
-                            root.density_mode_idx = 1;
-                        }
+                    Rectangle {
+                        width: 1px;
+                        height: 18px;
+                        background: Theme.border-card;
                     }
 
-                    BoxTab {
-                        width: 44px;
-                        text: "5px";
-                        active: root.density_mode_idx == 2;
-                        active-color: Theme.accent-cyan;
-                        clicked => {
-                            root.density_mode_idx = 2;
+                    // Density Switcher
+                    HorizontalLayout {
+                        spacing: 2px;
+                        BoxTab {
+                            width: 48px;
+                            text: @tr("Auto");
+                            active: root.density_mode_idx == 0;
+                            active-color: Theme.accent-cyan;
+                            clicked => { root.density_mode_idx = 0; }
                         }
-                    }
 
-                    BoxTab {
-                        width: 44px;
-                        text: "9px";
-                        active: root.density_mode_idx == 3;
-                        active-color: Theme.accent-cyan;
-                        clicked => {
-                            root.density_mode_idx = 3;
+                        BoxTab {
+                            width: 38px;
+                            text: "3px";
+                            active: root.density_mode_idx == 1;
+                            active-color: Theme.accent-cyan;
+                            clicked => { root.density_mode_idx = 1; }
                         }
-                    }
 
-                    BoxTab {
-                        width: 44px;
-                        text: "16px";
-                        active: root.density_mode_idx == 4;
-                        active-color: Theme.accent-cyan;
-                        clicked => {
-                            root.density_mode_idx = 4;
+                        BoxTab {
+                            width: 38px;
+                            text: "5px";
+                            active: root.density_mode_idx == 2;
+                            active-color: Theme.accent-cyan;
+                            clicked => { root.density_mode_idx = 2; }
+                        }
+
+                        BoxTab {
+                            width: 38px;
+                            text: "9px";
+                            active: root.density_mode_idx == 3;
+                            active-color: Theme.accent-cyan;
+                            clicked => { root.density_mode_idx = 3; }
+                        }
+
+                        BoxTab {
+                            width: 42px;
+                            text: "16px";
+                            active: root.density_mode_idx == 4;
+                            active-color: Theme.accent-cyan;
+                            clicked => { root.density_mode_idx = 4; }
                         }
                     }
                 }
             }
 
+            // Canvas Matrix Area
             Rectangle {
                 background: Theme.canvas-deep;
                 border-radius: Theme.radius-md;
@@ -190,15 +249,19 @@ export component BlockMap inherits Rectangle {
                             width: map-container.block-size;
                             height: map-container.block-size;
                             border-radius: map-container.pitch >= 8px ? 2px : 0px;
-                            background: blk.color_drive;
-                            border-width: root.selected_block_idx == b-idx ? (map-container.pitch >= 6px ? 2px : 1px) : (b-touch.has-hover ? 1px : 0px);
+
+                            // Palette mode: 0 = Drive allocation color, 1 = Temperature heatmap color
+                            background: root.palette_mode_idx == 1 ? blk.color_heat : blk.color_drive;
+
+                            border-width: root.selected_block_idx == b-idx ? 2px : (b-touch.has-hover ? 1px : 0px);
                             border-color: root.selected_block_idx == b-idx ? #00E5FF : #FFFFFF;
 
-                            if blk.is_cached && map-container.pitch >= 8px: Rectangle {
-                                x: 1px;
-                                y: 1px;
-                                width: max(2px, map-container.block-size * 0.35);
-                                height: max(2px, map-container.block-size * 0.35);
+                            // RAM-cached corner indicator
+                            if blk.is_cached: Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: max(2px, map-container.block-size * 0.4);
+                                height: max(2px, map-container.block-size * 0.4);
                                 border-radius: 1px;
                                 background: Theme.accent-emerald;
                             }
@@ -216,9 +279,10 @@ export component BlockMap inherits Rectangle {
                 }
             }
 
+            // Upgraded 4-Column Chunk Inspector Card
             Rectangle {
                 vertical-stretch: 0;
-                height: 52px;
+                height: 64px;
                 background: Theme.surface-card;
                 border-radius: Theme.radius-md;
                 border-width: 1px;
@@ -230,26 +294,31 @@ export component BlockMap inherits Rectangle {
                     spacing: Theme.space-lg;
                     alignment: space-between;
 
+                    // Col 1: Chunk ID & Target File
                     VerticalLayout {
+                        width: 220px;
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: @tr("Chunk #{}: {}", root.selected_block_idx + 1, root.blocks[root.selected_block_idx].file_name);
+                            text: @tr("Chunk #{}: {}", root.selected_block_idx + 1, root.blocks[root.selected_block_idx].label);
                             font-size: Theme.fs-md;
-                            font-weight: 700;
+                            font-weight: 800;
                             color: Theme.accent-cyan;
                             overflow: elide;
                         }
 
                         Text {
-                            text: @tr("Physical Offset: {}", root.blocks[root.selected_block_idx].offset_str);
-                            font-family: "Consolas";
+                            text: root.blocks[root.selected_block_idx].file_name;
                             font-size: Theme.fs-sm;
-                            color: Theme.accent-emerald;
+                            font-weight: 700;
+                            color: Theme.text-bright;
+                            overflow: elide;
                         }
                     }
 
+                    // Col 2: Physical Layout & Offset
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         alignment: center;
                         spacing: 2px;
                         Text {
@@ -261,13 +330,16 @@ export component BlockMap inherits Rectangle {
                         }
 
                         Text {
-                            text: @tr("Block Size: {}", root.blocks[root.selected_block_idx].size_str);
+                            text: "Offset: " + root.blocks[root.selected_block_idx].offset_str + " | Block Size: " + root.blocks[root.selected_block_idx].size_str;
+                            font-family: "Consolas";
                             font-size: Theme.fs-sm;
                             color: Theme.text-muted;
                         }
                     }
 
+                    // Col 3: Cache & Storage Residency
                     VerticalLayout {
+                        width: 200px;
                         alignment: center;
                         spacing: 2px;
                         Text {
@@ -281,8 +353,42 @@ export component BlockMap inherits Rectangle {
                         Text {
                             text: root.blocks[root.selected_block_idx].is_cached ? @tr("Resident in RAM Cache") : @tr("Direct Storage Extent");
                             font-size: Theme.fs-sm;
-                            color: Theme.text-dim;
+                            color: root.blocks[root.selected_block_idx].is_cached ? Theme.accent-emerald : Theme.text-dim;
                             overflow: elide;
+                        }
+                    }
+
+                    // Col 4: Heat & Activity Level
+                    VerticalLayout {
+                        width: 140px;
+                        alignment: center;
+                        spacing: 2px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: root.blocks[root.selected_block_idx].color_heat;
+                                }
+                            }
+
+                            Text {
+                                text: "Heat: " + root.blocks[root.selected_block_idx].heat_level + " accesses";
+                                font-size: Theme.fs-md;
+                                font-weight: 700;
+                                color: root.blocks[root.selected_block_idx].color_heat;
+                                overflow: elide;
+                            }
+                        }
+
+                        Text {
+                            text: root.blocks[root.selected_block_idx].heat_level > 15 ? "🔥 Hot Stream" : (root.blocks[root.selected_block_idx].heat_level > 5 ? "⚡ Active Chunk" : "❄️ Cold Storage");
+                            font-size: Theme.fs-sm;
+                            color: Theme.text-dim;
                         }
                     }
                 }

@@ -29,6 +29,7 @@ export component WorkspaceView inherits VerticalLayout {
     in property <[StripeBlockUI]> visualizer_blocks;
     in-out property <int> selected_block_idx: -1;
     in-out property <int> density_mode_idx: 0;
+    in-out property <int> palette_mode_idx: 0;
 
     // Performance & Latency Distribution
     in property <[GraphPoint]> graph_data;
@@ -176,6 +177,7 @@ export component WorkspaceView inherits VerticalLayout {
             blocks: root.visualizer_blocks;
             selected_block_idx <=> root.selected_block_idx;
             density_mode_idx <=> root.density_mode_idx;
+            palette_mode_idx <=> root.palette_mode_idx;
             is_ru: root.is_ru;
             block_clicked(idx) => { root.block_clicked(idx); }
         }

@@ -47,7 +47,7 @@ pub struct VfsPoolSession {
     pub io_engine_name: String,
     stop_flusher: Arc<AtomicBool>,
     flusher_handle: Option<std::thread::JoinHandle<()>>,
-    fs_ref: SymStripePoolFs,
+    pub fs_ref: SymStripePoolFs,
 }
 
 unsafe impl Send for VfsPoolSession {}
@@ -78,6 +78,17 @@ impl VfsPoolSession {
 
     pub fn update_weights(&self, weights: Vec<usize>) {
         self.fs_ref.update_dynamic_weights(weights);
+    }
+
+    pub fn check_chunk_status(&self, file_rel: &str, part_index: u64) -> (bool, u32) {
+        let file_id = crate::vfs::node::hash_path_id(file_rel);
+        let key = crate::vfs::node::PartKey {
+            file_id,
+            part_index,
+        };
+        let is_cached = self.fs_ref.global_cache.lookup(&key).is_some();
+        let heat = self.fs_ref.meta_db.get_heat(file_id, part_index);
+        (is_cached, heat)
     }
 }
 

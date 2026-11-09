@@ -59,6 +59,9 @@ pub trait PoolSession: Send + Sync {
     fn get_stats(&self) -> PoolSessionStats;
     fn trigger_tiering(&self) -> Result<usize, String>;
     fn update_weights(&self, _weights: Vec<usize>) {}
+    fn check_chunk_status(&self, _file_rel: &str, _part_index: u64) -> (bool, u32) {
+        (false, 0)
+    }
 }
 
 /// Trait for platform-specific filesystem operations.

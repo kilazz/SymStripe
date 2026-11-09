@@ -645,6 +645,14 @@ impl MetadataDb {
         table.get(key).ok().flatten().map(|v| v.value())
     }
 
+    pub fn get_heat(&self, file_id: u64, part_index: u64) -> u32 {
+        let key = (file_id, part_index);
+        if let Some(&h) = self.heat_cache.read().get(&key) {
+            return h;
+        }
+        self.get_heat_from_db(key).unwrap_or(0)
+    }
+
     /// Fast zero-disk in-memory heat counter increment.
     pub fn increment_heat(&self, file_id: u64, part_index: u64) -> u32 {
         let key = (file_id, part_index);

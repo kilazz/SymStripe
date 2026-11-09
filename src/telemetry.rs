@@ -175,7 +175,13 @@ pub fn init_tray_and_telemetry(
                         prof.pool_stripe_mb,
                     )
                 };
-                crate::scanner::inspect_pool_storage(&members, stripe_mb, &ui_weak_telemetry);
+                let st = state_telemetry.lock();
+                crate::scanner::inspect_pool_storage(
+                    &members,
+                    stripe_mb,
+                    &ui_weak_telemetry,
+                    st.pool_session.as_deref(),
+                );
             }
 
             let (stats_io, stats_graph) = {
@@ -552,6 +558,43 @@ pub fn init_tray_and_telemetry(
                             .clamp(0, (topology_items.len() - 1) as i32)
                     };
                     st.selected_disk_idx = next_selected;
+
+                    // Adaptive asymmetric weighting engine
+                    if let Some(session) = &st.pool_session {
+                        let prof = &st.config.profiles[st.config.active_profile_index];
+                        let num_drives = prof.pool_members.len();
+
+                        if prof.pool_policy == 1 && num_drives >= 2 {
+                            let lat1 = GLOBAL_IO_TRACKER.lats_us[0].load(Ordering::Relaxed) / 1000;
+                            let lat2 = GLOBAL_IO_TRACKER.lats_us[1].load(Ordering::Relaxed) / 1000;
+
+                            static CURRENT_WEIGHTS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+                            let mut w_lock = CURRENT_WEIGHTS.lock();
+                            if w_lock.is_empty() {
+                                *w_lock = vec![1; num_drives];
+                            }
+
+                            let mut target_weights = vec![1; num_drives];
+
+                            if lat2 > 100 && lat1 < 30 {
+                                target_weights[0] = 3;
+                                target_weights[1] = 1;
+                            } else if lat1 > 100 && lat2 < 30 {
+                                target_weights[0] = 1;
+                                target_weights[1] = 3;
+                            }
+
+                            if *w_lock != target_weights {
+                                session.update_weights(target_weights.clone());
+                                let msg = format!(
+                                    "⚡ [ADAPTIVE STRIPING] Drive latency imbalance (D1: {}ms, D2: {}ms). Dynamic schedule adjusted to {:?}.",
+                                    lat1, lat2, target_weights
+                                );
+                                crate::ui::helpers::append_log(&ui_weak_telemetry, &msg);
+                                *w_lock = target_weights;
+                            }
+                        }
+                    }
 
                     g_update = Some((
                         graph_data,

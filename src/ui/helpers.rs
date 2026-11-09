@@ -42,9 +42,6 @@ impl Default for ProgressThrottler {
 }
 
 /// Cooperative cancellation handle handed to every background job.
-/// Jobs poll [`TaskToken::is_cancelled`] at safe checkpoints (per file,
-/// between benchmark phases) so the UI can really stop work instead of
-/// just logging that the user pressed a button.
 #[derive(Clone, Debug)]
 pub struct TaskToken(Arc<AtomicBool>);
 
@@ -72,11 +69,7 @@ impl Default for TaskToken {
     }
 }
 
-/// Logical job category. At most one job of the same category runs at a
-/// time (same kind waits in a per-kind queue), while *different*
-/// categories (Benchmark + Scan, Preview + Tiering, …) run in parallel.
-/// This replaces the old single global `AtomicBool` that serialized
-/// every background operation against every other one.
+/// Logical job category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TaskKind {
     Preview,
@@ -141,8 +134,7 @@ static JOBS: std::sync::LazyLock<Mutex<JobState>> =
     std::sync::LazyLock::new(|| Mutex::new(JobState::default()));
 static NEXT_JOB_ID: AtomicU64 = AtomicU64::new(1);
 
-/// Starts (or queues) a background job. Returns the typed outcome so
-/// callers can react programmatically instead of parsing log strings.
+/// Starts (or queues) a background job.
 pub fn spawn_job<F>(
     kind: TaskKind,
     task_name: &str,
@@ -266,8 +258,7 @@ fn spawn_thread(
     });
 }
 
-/// Cancels every running and queued job. Returns how many tokens were
-/// signalled (running) vs dropped (queued).
+/// Cancels every running and queued job.
 pub fn cancel_all_jobs(ui_weak: &slint::Weak<AppWindow>) -> usize {
     let (running, queued) = {
         let mut state = JOBS.lock();
@@ -378,7 +369,8 @@ pub fn apply_profile_to_ui(profile: &Profile, app: &AppWindow, ui_weak: &slint::
         inspect_game_folder(Path::new(&profile.primary_path), ui_weak);
     } else if profile.mode_idx == 1 && !profile.pool_members.is_empty() {
         let members: Vec<PathBuf> = profile.pool_members.iter().map(PathBuf::from).collect();
-        inspect_pool_storage(&members, profile.pool_stripe_mb, ui_weak);
+        // Here we explicitly pass None for the session because this is just initial UI sync
+        inspect_pool_storage(&members, profile.pool_stripe_mb, ui_weak, None);
     }
 }
 

@@ -39,7 +39,8 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                     ui.set_pool_members_list(ModelRc::new(VecModel::from(items)));
                 });
 
-                inspect_pool_storage(&members, stripe_mb, &w);
+                let session = st.pool_session.as_deref();
+                inspect_pool_storage(&members, stripe_mb, &w, session);
                 append_log(&weak, &t("Storage folder member added."));
             }
         }
@@ -107,7 +108,9 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             )
         };
 
-        inspect_pool_storage(&members, stripe, &weak);
+        let st = state_arc.lock();
+        let session = st.pool_session.as_deref();
+        inspect_pool_storage(&members, stripe, &weak, session);
         append_log(
             &weak,
             &tf(
@@ -372,7 +375,8 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                                 );
                             });
 
-                            inspect_pool_storage(&members, stripe_mb, &w);
+                            let session_ref = st.pool_session.as_deref();
+                            inspect_pool_storage(&members, stripe_mb, &w, session_ref);
                             append_log(
                                 &w,
                                 &tf(
@@ -420,7 +424,9 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             )
         };
 
-        inspect_pool_storage(&members, stripe_mb, &weak);
+        let st = state_arc.lock();
+        let session = st.pool_session.as_deref();
+        inspect_pool_storage(&members, stripe_mb, &weak, session);
         append_log(&weak, &t("Pool file topology index refreshed."));
         update_status(&weak, &t("Pool index refreshed."));
     });
@@ -484,7 +490,7 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         });
     });
 
-    // Native Slint Gettext Dynamic Language Switcher
+    // Native Slint Gettext dynamic language switcher
     let weak = ui_weak.clone();
     app.on_language_switched(move |lang_code| {
         let target_lang = match lang_code.trim().to_lowercase().as_str() {

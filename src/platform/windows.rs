@@ -80,6 +80,10 @@ impl PoolSession for WinFspPoolSession {
     fn update_weights(&self, weights: Vec<usize>) {
         self.0.update_weights(weights);
     }
+
+    fn check_chunk_status(&self, file_rel: &str, part_index: u64) -> (bool, u32) {
+        self.0.check_chunk_status(file_rel, part_index)
+    }
 }
 
 pub struct Win32FileOps;

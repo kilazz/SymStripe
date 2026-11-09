@@ -22,17 +22,20 @@ pub fn bind_profile_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         if let Some(prof) = st.config.profiles.get(idx).cloned() {
             let w = weak.clone();
             let prof_ui = prof.clone();
+            let session = st.pool_session.as_deref();
+
+            if prof_ui.mode_idx == 0 && !prof_ui.primary_path.is_empty() {
+                inspect_game_folder(Path::new(&prof_ui.primary_path), &w);
+            } else if prof_ui.mode_idx == 1 && !prof_ui.pool_members.is_empty() {
+                let members: Vec<PathBuf> =
+                    prof_ui.pool_members.iter().map(PathBuf::from).collect();
+                inspect_pool_storage(&members, prof_ui.pool_stripe_mb, &w, session);
+            }
+
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 sync_profile_to_ui(&ui, &prof_ui);
-
-                if prof_ui.mode_idx == 0 && !prof_ui.primary_path.is_empty() {
-                    inspect_game_folder(Path::new(&prof_ui.primary_path), &w);
-                } else if prof_ui.mode_idx == 1 && !prof_ui.pool_members.is_empty() {
-                    let members: Vec<PathBuf> =
-                        prof_ui.pool_members.iter().map(PathBuf::from).collect();
-                    inspect_pool_storage(&members, prof_ui.pool_stripe_mb, &w);
-                }
             });
+
             append_log_weak(
                 &weak,
                 &locale::tf("ui.profile_switched", &[("name", &prof.name)]),
@@ -105,17 +108,18 @@ pub fn bind_profile_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         let prof = st.config.profiles[new_active_idx].clone();
 
         let w = weak.clone();
+        let session = st.pool_session.as_deref();
+        if prof.mode_idx == 0 && !prof.primary_path.is_empty() {
+            inspect_game_folder(Path::new(&prof.primary_path), &w);
+        } else if prof.mode_idx == 1 && !prof.pool_members.is_empty() {
+            let members: Vec<PathBuf> = prof.pool_members.iter().map(PathBuf::from).collect();
+            inspect_pool_storage(&members, prof.pool_stripe_mb, &w, session);
+        }
+
         let _ = weak.upgrade_in_event_loop(move |ui| {
             ui.set_profile_names(ModelRc::new(VecModel::from(names)));
             ui.set_active_profile_idx(new_active_idx as i32);
             sync_profile_to_ui(&ui, &prof);
-
-            if prof.mode_idx == 0 && !prof.primary_path.is_empty() {
-                inspect_game_folder(Path::new(&prof.primary_path), &w);
-            } else if prof.mode_idx == 1 && !prof.pool_members.is_empty() {
-                let members: Vec<PathBuf> = prof.pool_members.iter().map(PathBuf::from).collect();
-                inspect_pool_storage(&members, prof.pool_stripe_mb, &w);
-            }
         });
         append_log_weak(
             &weak,
@@ -144,10 +148,13 @@ pub fn bind_profile_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             )
         };
 
+        let st = state_arc.lock();
+        let session = st.pool_session.as_deref();
+
         if mode_idx == 0 && !primary.is_empty() {
             inspect_game_folder(Path::new(&primary), &weak);
         } else if mode_idx == 1 && !members.is_empty() {
-            inspect_pool_storage(&members, stripe_mb, &weak);
+            inspect_pool_storage(&members, stripe_mb, &weak, session);
         }
 
         let mode_name = if mode_idx == 0 {

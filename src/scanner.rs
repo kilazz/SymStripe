@@ -1,5 +1,6 @@
 use crate::locale::{t, tf};
 use crate::manifest::load_manifest;
+use crate::platform::PoolSession;
 use crate::vfs::fs::is_vfs_internal_part;
 use crate::{AppWindow, StripeBlockUI};
 use slint::{Color, ModelRc, SharedString, StandardListViewItem, VecModel};
@@ -15,6 +16,20 @@ pub fn get_drive_color(index: usize) -> Color {
         Color::from_rgb_u8(52, 211, 153),  // Drive 5: Emerald
     ];
     palette[index % palette.len()]
+}
+
+pub fn get_heat_color(heat: u32) -> Color {
+    if heat == 0 {
+        Color::from_rgb_u8(30, 41, 59) // Slate: Cold
+    } else if heat <= 3 {
+        Color::from_rgb_u8(14, 165, 233) // Sky Blue: Accessed
+    } else if heat <= 10 {
+        Color::from_rgb_u8(16, 185, 129) // Emerald: Active
+    } else if heat <= 25 {
+        Color::from_rgb_u8(245, 158, 11) // Amber: Warm
+    } else {
+        Color::from_rgb_u8(239, 68, 68) // Red: Burning Hot
+    }
 }
 
 pub struct PoolChunkItem {
@@ -108,8 +123,9 @@ pub fn inspect_game_folder(src_path: &Path, ui: &slint::Weak<AppWindow>) {
                     t("Active Parallel Link").into()
                 },
                 color_drive: col,
-                // No real RAM residency info in manifest (was fake idx % 3 == 0)
+                color_heat: Color::from_rgb_u8(14, 165, 233),
                 is_cached: false,
+                heat_level: 0,
             });
         }
 
@@ -117,8 +133,6 @@ pub fn inspect_game_folder(src_path: &Path, ui: &slint::Weak<AppWindow>) {
             "{count} files ({gb} GB)",
             &[("count", &total_moved.to_string()), ("gb", &gb_str)],
         );
-        let _total_chunks_i32 = total_moved as i32;
-        let _total_drives_i32 = manifest.total_drives as i32;
 
         let _ = ui.upgrade_in_event_loop(move |app_ui| {
             app_ui.set_is_already_striped(true);
@@ -142,7 +156,12 @@ pub fn inspect_game_folder(src_path: &Path, ui: &slint::Weak<AppWindow>) {
     }
 }
 
-pub fn inspect_pool_storage(members: &[PathBuf], stripe_mb: u32, ui: &slint::Weak<AppWindow>) {
+pub fn inspect_pool_storage(
+    members: &[PathBuf],
+    stripe_mb: u32,
+    ui: &slint::Weak<AppWindow>,
+    session: Option<&dyn PoolSession>,
+) {
     if members.is_empty() {
         return;
     }
@@ -275,6 +294,13 @@ pub fn inspect_pool_storage(members: &[PathBuf], stripe_mb: u32, ui: &slint::Wea
 
             let offset_bytes = chunk.part_idx * (stripe_mb as u64) * 1024 * 1024;
 
+            // Live VFS Cache & Heat Status
+            let (is_cached, heat) = session
+                .map(|s| s.check_chunk_status(&file_rel, chunk.part_idx))
+                .unwrap_or((false, 0));
+
+            let heat_color = get_heat_color(heat);
+
             visualizer_items.push(StripeBlockUI {
                 id: global_chunk_id,
                 label: tf(
@@ -288,8 +314,9 @@ pub fn inspect_pool_storage(members: &[PathBuf], stripe_mb: u32, ui: &slint::Wea
                 drive_name: member_name.into(),
                 status_str: status_tag.into(),
                 color_drive: drive_color,
-                // No real RAM residency info in pool scan (was fake % 3 == 0)
-                is_cached: false,
+                color_heat: heat_color,
+                is_cached,
+                heat_level: heat as i32,
             });
             global_chunk_id += 1;
         }
