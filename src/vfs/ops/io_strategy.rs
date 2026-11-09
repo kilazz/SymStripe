@@ -1,5 +1,6 @@
 use super::super::fs::SymStripePoolFs;
 use super::super::node::{FileNode, PartKey};
+use super::super::replication::ReplicationTask;
 use crate::platform::platform_file_ops;
 use crate::win32::{FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE};
 use std::fs::{self, OpenOptions};
@@ -19,21 +20,23 @@ fn set_sparse_file_if_ssd(path: &Path) {
 impl SymStripePoolFs {
     // ==================== WRITE STRATEGIES ====================
 
+    /// Fast-Path Direct Write:
+    /// Writes synchronously to the primary fast tier (Drive 0 / NVMe), acknowledging the write
+    /// immediately to the OS, then dispatches background active replication to secondary/HDD mirrors.
     pub(crate) fn write_direct(
         &self,
         node: &FileNode,
         buffer: &[u8],
         write_offset: u64,
     ) -> winfsp::Result<()> {
-        let first_idx = node.present_on[0];
-        let p_first = self.members[first_idx].join(node.rel_path());
-        let old_len = fs::metadata(&p_first).map(|m| m.len()).unwrap_or(0);
+        let primary_drive_idx = node.present_on[0];
+        let p_primary = self.members[primary_drive_idx].join(node.rel_path());
+        let old_len = fs::metadata(&p_primary).map(|m| m.len()).unwrap_or(0);
 
-        for &member_idx in &node.present_on {
-            let _spindle_guard = self.spindle_throttles[member_idx].acquire();
-            let p = self.members[member_idx].join(node.rel_path());
-
-            if let Some(parent) = p.parent() {
+        // 1. FAST-PATH: Synchronous write to the primary fast drive
+        {
+            let _spindle_guard = self.spindle_throttles[primary_drive_idx].acquire();
+            if let Some(parent) = p_primary.parent() {
                 let _ = fs::create_dir_all(parent);
             }
 
@@ -43,23 +46,34 @@ impl SymStripePoolFs {
                 .create(true)
                 .truncate(false)
                 .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-                .open(&p)
+                .open(&p_primary)
                 .map_err(|_| FspError::NTSTATUS(STATUS_IO_DEVICE_ERROR))?;
 
             file.seek_write(buffer, write_offset)
                 .map_err(|_| FspError::NTSTATUS(STATUS_IO_DEVICE_ERROR))?;
 
-            if let Some(counter) = self.io_bytes.get(member_idx) {
+            if let Some(counter) = self.io_bytes.get(primary_drive_idx) {
                 counter.fetch_add(buffer.len() as u64, Ordering::Relaxed);
             }
         }
 
-        let new_len = fs::metadata(&p_first).map(|m| m.len()).unwrap_or(old_len);
+        let new_len = fs::metadata(&p_primary).map(|m| m.len()).unwrap_or(old_len);
         let diff = new_len as i64 - old_len as i64;
         if diff > 0 {
-            self.add_used_bytes((diff as u64) * (node.present_on.len() as u64));
+            self.add_used_bytes(diff as u64);
         } else if diff < 0 {
-            self.sub_used_bytes(((-diff) as u64) * (node.present_on.len() as u64));
+            self.sub_used_bytes((-diff) as u64);
+        }
+
+        // 2. ACTIVE ASYNC REPLICATION: Non-blocking replication to secondary/HDD mirrors via dedicated worker
+        if node.present_on.len() > 1 {
+            let replica_members = node.present_on[1..].to_vec();
+            self.replication_worker.enqueue(ReplicationTask {
+                rel_path: node.rel_path(),
+                write_offset,
+                payload: buffer.to_vec(),
+                target_drive_indices: replica_members,
+            });
         }
 
         Ok(())
@@ -270,6 +284,7 @@ impl SymStripePoolFs {
                 part_index: p_idx,
             };
             self.global_cache.remove(&k);
+            self.meta_db.remove_checksum(node.file_id, p_idx);
 
             if self.l2_cache_path.is_some() {
                 if let Some(l2_path) = self.get_l2_cache_path(node.file_id, p_idx) {
@@ -338,6 +353,8 @@ impl SymStripePoolFs {
             let num_parts = (file_size + stripe_size.saturating_sub(1)) / stripe_size.max(1);
 
             for part_index in 0..=(num_parts + 2) {
+                self.meta_db.remove_checksum(node.file_id, part_index);
+
                 if self.l2_cache_path.is_some() {
                     if let Some(l2_path) = self.get_l2_cache_path(node.file_id, part_index) {
                         let _ = fs::remove_file(l2_path);

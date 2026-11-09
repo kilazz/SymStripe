@@ -5,6 +5,7 @@ use super::compactor::CompactorWorker;
 use super::io_engine::AsyncIoEngine;
 use super::metadata_db::MetadataDb;
 use super::node::{FileNode, PartKey, VfsCodec, hash_path_id};
+use super::replication::ReplicationWorker;
 use super::tiering::TieringWorker;
 use crate::platform::platform_file_ops;
 use crate::stripe_math::StripeConfig;
@@ -204,6 +205,7 @@ pub struct SymStripePoolFs {
     pub spindle_throttles: Arc<Vec<SpindleThrottle>>,
     pub io_engine: Arc<AsyncIoEngine>,
     pub burst_buffer: Arc<BurstBufferManager>,
+    pub replication_worker: Arc<ReplicationWorker>,
     #[allow(dead_code)]
     pub tiering_worker: Arc<TieringWorker>,
     #[allow(dead_code)]
@@ -335,6 +337,7 @@ impl SymStripePoolFs {
 
         let burst_path = l2_cache_path.as_ref().map(|p| p.join(".symstripe_burst"));
         let burst_buffer = Arc::new(BurstBufferManager::new(burst_path));
+        let replication_worker = Arc::new(ReplicationWorker::new());
         let topology_dirty = Arc::new(AtomicBool::new(false));
 
         let fs = Self {
@@ -359,6 +362,7 @@ impl SymStripePoolFs {
             spindle_throttles,
             io_engine,
             burst_buffer: burst_buffer.clone(),
+            replication_worker: replication_worker.clone(),
             tiering_worker: tiering_worker.clone(),
             compactor_worker: compactor_worker.clone(),
             topology_dirty,
@@ -373,6 +377,7 @@ impl SymStripePoolFs {
         tiering_worker.start_background_thread(fs.clone());
         burst_buffer.start_flusher_thread(fs.clone());
         compactor_worker.start_background_thread(fs.clone());
+        replication_worker.start_background_thread(fs.clone());
 
         fs
     }
@@ -479,7 +484,6 @@ impl SymStripePoolFs {
                 open_handles: AtomicUsize::new(0),
                 open_files: Mutex::new(HashMap::new()),
                 last_accessed_part: AtomicU64::new(u64::MAX),
-                predictive_transitions: Mutex::new(HashMap::new()),
             })
         });
         node.open_handles.fetch_add(1, Ordering::Relaxed);

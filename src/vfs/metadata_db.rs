@@ -7,6 +7,7 @@ const JBOD_TABLE: TableDefinition<&str, u64> = TableDefinition::new("jbod");
 const HEAT_TABLE: TableDefinition<(u64, u64), u32> = TableDefinition::new("chunk_heat");
 const L2_TABLE: TableDefinition<(u64, u64), bool> = TableDefinition::new("l2_cache");
 const CLONE_REF_TABLE: TableDefinition<u64, u32> = TableDefinition::new("clone_refs");
+const CHECKSUM_TABLE: TableDefinition<(u64, u64), u64> = TableDefinition::new("chunk_checksums");
 
 pub struct MetadataDb {
     db: Database,
@@ -22,6 +23,7 @@ impl MetadataDb {
             let _ = write_txn.open_table(HEAT_TABLE)?;
             let _ = write_txn.open_table(L2_TABLE)?;
             let _ = write_txn.open_table(CLONE_REF_TABLE)?;
+            let _ = write_txn.open_table(CHECKSUM_TABLE)?;
         }
         write_txn.commit()?;
         Ok(Self { db })
@@ -50,6 +52,35 @@ impl MetadataDb {
         if let Ok(write_txn) = self.db.begin_write() {
             if let Ok(mut table) = write_txn.open_table(META_TABLE) {
                 let _ = table.remove(path.to_lowercase().as_str());
+            }
+            let _ = write_txn.commit();
+        }
+    }
+
+    /// Fast non-cryptographic XXH3-64 chunk checksum for bit-rot verification
+    pub fn set_checksum(&self, file_id: u64, part_index: u64, hash: u64) {
+        if let Ok(write_txn) = self.db.begin_write() {
+            if let Ok(mut table) = write_txn.open_table(CHECKSUM_TABLE) {
+                let _ = table.insert((file_id, part_index), hash);
+            }
+            let _ = write_txn.commit();
+        }
+    }
+
+    pub fn get_checksum(&self, file_id: u64, part_index: u64) -> Option<u64> {
+        let read_txn = self.db.begin_read().ok()?;
+        let table = read_txn.open_table(CHECKSUM_TABLE).ok()?;
+        table
+            .get((file_id, part_index))
+            .ok()
+            .flatten()
+            .map(|v| v.value())
+    }
+
+    pub fn remove_checksum(&self, file_id: u64, part_index: u64) {
+        if let Ok(write_txn) = self.db.begin_write() {
+            if let Ok(mut table) = write_txn.open_table(CHECKSUM_TABLE) {
+                let _ = table.remove((file_id, part_index));
             }
             let _ = write_txn.commit();
         }

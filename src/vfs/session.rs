@@ -83,6 +83,8 @@ impl Drop for VfsPoolSession {
         if let Some(h) = self.flusher_handle.take() {
             let _ = h.join();
         }
+        // Drain and wait for all in-flight asynchronous replication writes to complete
+        self.fs_ref.replication_worker.stop();
         self.fs_ref.flush_all_dirty_nodes();
         notify_shell_drive_change(&self.mount_point, false);
     }

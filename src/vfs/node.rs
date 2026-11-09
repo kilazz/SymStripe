@@ -53,9 +53,8 @@ pub struct FileNode {
     /// Persistent handle cache: avoids kernel transitions for direct, unstriped files.
     pub open_files: Mutex<HashMap<usize, Arc<File>>>,
 
-    /// Markov chain prefetch predictor states.
+    /// Stride and access order tracking for intelligent container prefetching.
     pub last_accessed_part: std::sync::atomic::AtomicU64,
-    pub predictive_transitions: Mutex<HashMap<u64, u64>>,
 }
 
 impl FileNode {
