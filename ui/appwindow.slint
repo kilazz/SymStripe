@@ -28,7 +28,8 @@ export component AppWindow inherits Window {
 
     // Fluid Resizable Splitters
     in-out property <length> left_panel_width: 380px;
-    in-out property <length> bottom_drawer_height: 220px;
+    // Default 235px provides comfortable space for log + 135px telemetry panel
+    in-out property <length> bottom_drawer_height: 235px;
 
     // Language State
     in-out property <bool> language_menu_open: false;
@@ -356,13 +357,15 @@ export component AppWindow inherits Window {
 
                     v_touch := TouchArea {
                         mouse-cursor: row-resize;
-                        moved => { root.bottom_drawer_height = max(110px, min(450px, root.bottom_drawer_height - (self.mouse-y - self.pressed-y))); }
+                        // Safe constraint: minimum 215px ensures log + fixed 135px telemetry never overlaps
+                        moved => { root.bottom_drawer_height = max(215px, min(500px, root.bottom_drawer_height - (self.mouse-y - self.pressed-y))); }
                     }
                 }
 
                 // Bottom Telemetry & Log Drawer
                 Rectangle {
                     height: root.bottom_drawer_height;
+                    clip: true; // Strictly prevents any visual element from spilling over StatusFooter
 
                     LogDrawer {
                         log_text <=> root.log_text;

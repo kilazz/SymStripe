@@ -23,8 +23,10 @@ export component LogDrawer inherits Rectangle {
     VerticalLayout {
         spacing: Theme.space-sm;
 
+        // Log container dynamically stretches and shrinks
         Rectangle {
             vertical-stretch: 1;
+            min-height: 50px;
             background: Theme.surface-nested;
             border-radius: Theme.radius-md;
             border-width: 1px;
@@ -36,6 +38,7 @@ export component LogDrawer inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
+
                     Text {
                         text: @tr("SYSTEM EXECUTION LOG");
                         font-size: Theme.fs-sm;
@@ -46,6 +49,7 @@ export component LogDrawer inherits Rectangle {
 
                     Rectangle {
                         height: Theme.control-h;
+
                         Text {
                             text: @tr("Clear Log");
                             font-size: Theme.fs-sm;
@@ -72,7 +76,9 @@ export component LogDrawer inherits Rectangle {
             }
         }
 
+        // Telemetry panel is anchored with fixed height: never squished
         TelemetryPanel {
+            vertical-stretch: 0;
             drive1_label: root.drive1_label;
             drive2_label: root.drive2_label;
             drive1_speed_text: root.drive1_speed_text;

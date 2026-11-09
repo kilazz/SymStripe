@@ -14,7 +14,9 @@ export component TelemetryPanel inherits Rectangle {
     in property <string> io_engine_name: "Windows IOCP";
     in property <bool> is_ru: false;
 
-    min-height: 125px;
+    height: 135px;
+    vertical-stretch: 0;
+
     background: Theme.surface-nested;
     border-radius: Theme.radius-md;
     border-width: 1px;
@@ -26,9 +28,11 @@ export component TelemetryPanel inherits Rectangle {
 
         HorizontalLayout {
             alignment: space-between;
+
             HorizontalLayout {
                 spacing: Theme.space-md;
                 alignment: start;
+
                 Text {
                     text: @tr("LIVE I/O THROUGHPUT (REAL-TIME RAID-0 TELEMETRY)");
                     font-size: Theme.fs-sm;
@@ -44,10 +48,12 @@ export component TelemetryPanel inherits Rectangle {
                     border-radius: Theme.radius-sm;
                     border-width: 1px;
                     border-color: Theme.accent-purple;
+
                     HorizontalLayout {
                         padding-left: 5px;
                         padding-right: 5px;
                         alignment: center;
+
                         Text {
                             text: root.io_engine_name;
                             font-size: Theme.fs-xs;
@@ -62,16 +68,19 @@ export component TelemetryPanel inherits Rectangle {
             HorizontalLayout {
                 spacing: Theme.space-md;
                 alignment: end;
+
                 Rectangle {
                     height: 16px;
                     background: root.is_io_active ? Theme.success-bg : Theme.surface-card;
                     border-radius: Theme.radius-sm;
                     border-width: 1px;
                     border-color: root.is_io_active ? Theme.accent-emerald : Theme.border-card;
+
                     HorizontalLayout {
                         padding-left: Theme.space-sm;
                         padding-right: Theme.space-sm;
                         alignment: center;
+
                         Text {
                             text: root.is_io_active ? @tr("ACTIVE") : @tr("IDLE");
                             font-size: Theme.fs-xs;
@@ -95,8 +104,10 @@ export component TelemetryPanel inherits Rectangle {
 
         VerticalLayout {
             spacing: 2px;
+
             HorizontalLayout {
                 alignment: space-between;
+
                 LegendBadge {
                     badge-color: Theme.accent-blue;
                     label: root.drive1_label;
@@ -116,6 +127,7 @@ export component TelemetryPanel inherits Rectangle {
                 background: Theme.surface-dark;
                 border-radius: 2px;
                 clip: true;
+
                 Rectangle {
                     x: 0px;
                     width: parent.width * Math.min(1.0, Math.max(0.0, root.drive1_load_pct));
@@ -128,8 +140,10 @@ export component TelemetryPanel inherits Rectangle {
 
         VerticalLayout {
             spacing: 2px;
+
             HorizontalLayout {
                 alignment: space-between;
+
                 LegendBadge {
                     badge-color: Theme.accent-purple;
                     label: root.drive2_label;
@@ -149,6 +163,7 @@ export component TelemetryPanel inherits Rectangle {
                 background: Theme.surface-dark;
                 border-radius: 2px;
                 clip: true;
+
                 Rectangle {
                     x: 0px;
                     width: parent.width * Math.min(1.0, Math.max(0.0, root.drive2_load_pct));
@@ -165,6 +180,7 @@ export component TelemetryPanel inherits Rectangle {
 
             HorizontalLayout {
                 spacing: Theme.space-xs;
+
                 Text {
                     text: @tr("RAM Cache Hit Rate:");
                     color: Theme.text-muted;
@@ -183,6 +199,7 @@ export component TelemetryPanel inherits Rectangle {
 
             HorizontalLayout {
                 spacing: Theme.space-xs;
+
                 Text {
                     text: @tr("Saved Space (LZ4/ATG):");
                     color: Theme.text-muted;
