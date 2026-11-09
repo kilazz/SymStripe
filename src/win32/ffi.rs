@@ -42,6 +42,9 @@ pub const SE_PRIVILEGE_ENABLED: u32 = 0x00000002;
 pub const TOKEN_ADJUST_PRIVILEGES: u32 = 0x0020;
 pub const TOKEN_QUERY: u32 = 0x0008;
 
+// Thread Priority Constants
+pub const THREAD_PRIORITY_TIME_CRITICAL: i32 = 15;
+
 pub type PVectoredExceptionHandler = unsafe extern "system" fn(pointers: *mut c_void) -> i32;
 
 #[repr(C)]
@@ -196,7 +199,9 @@ unsafe extern "system" {
         dwCopyFlags: u32,
     ) -> i32;
     pub fn GetCurrentProcess() -> Handle;
+    pub fn GetCurrentThread() -> Handle;
     pub fn SetPriorityClass(hProcess: Handle, dwPriorityClass: u32) -> i32;
+    pub fn SetThreadPriority(hThread: Handle, nPriority: i32) -> i32;
     pub fn SetProcessInformation(
         hProcess: Handle,
         ProcessInformationClass: u32,

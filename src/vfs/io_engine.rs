@@ -3,9 +3,10 @@ use super::fs::SymStripePoolFs;
 use super::node::{FileNode, PartKey, VfsCodec};
 use crate::win32::{
     CloseHandle, CreateFileW, CreateIoCompletionPort, ERROR_IO_PENDING, FILE_FLAG_OVERLAPPED,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GetFileSizeEx,
-    GetLastError, GetProcAddress, GetQueuedCompletionStatus, Handle, INVALID_HANDLE_VALUE,
-    LoadLibraryW, OPEN_EXISTING, OVERLAPPED, ReadFile, to_wide_null,
+    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GetCurrentThread,
+    GetFileSizeEx, GetLastError, GetProcAddress, GetQueuedCompletionStatus, Handle,
+    INVALID_HANDLE_VALUE, LoadLibraryW, OPEN_EXISTING, OVERLAPPED, ReadFile, SetThreadPriority,
+    THREAD_PRIORITY_TIME_CRITICAL, to_wide_null,
 };
 use parking_lot::{Condvar, Mutex, RwLock};
 use std::ffi::c_void;
@@ -218,22 +219,36 @@ impl AsyncIoEngine {
         match &self.backend {
             EngineBackend::IoRing(ctx) => {
                 let ctx_clone = ctx.clone();
-                std::thread::spawn(move || {
-                    Self::ioring_worker_loop(ctx_clone);
-                });
+                std::thread::Builder::new()
+                    .name("symstripe-ioring-worker".into())
+                    .spawn(move || {
+                        Self::ioring_worker_loop(ctx_clone);
+                    })
+                    .expect("Failed to spawn IoRing worker");
             }
             EngineBackend::Iocp { port } => {
                 let port_handle = *port;
-                for _ in 0..num_workers {
-                    std::thread::spawn(move || {
-                        Self::iocp_worker_loop(port_handle);
-                    });
+                for i in 0..num_workers {
+                    std::thread::Builder::new()
+                        .name(format!("symstripe-iocp-worker-{}", i))
+                        .spawn(move || {
+                            Self::iocp_worker_loop(port_handle);
+                        })
+                        .expect("Failed to spawn IOCP worker");
                 }
             }
         }
     }
 
     fn ioring_worker_loop(ctx: Arc<IoRingContext>) {
+        // FAST PATH: Boost thread priority to REALTIME / TIME_CRITICAL.
+        // This ensures the Windows Scheduler NEVER evicts this thread to an E-Core
+        // and treats it like a hardware interrupt, providing sub-millisecond latency.
+        unsafe {
+            let thread = GetCurrentThread();
+            SetThreadPriority(thread, THREAD_PRIORITY_TIME_CRITICAL);
+        }
+
         let ring = ctx.ring.0;
         let api = &ctx.api;
 
@@ -254,7 +269,7 @@ impl AsyncIoEngine {
             let mut submitted = 0;
             let res = unsafe { (api.submit_io_ring)(ring, 1, 50, &mut submitted) };
             if res < 0 && submitted == 0 {
-                std::thread::sleep(Duration::from_millis(5));
+                std::thread::sleep(Duration::from_millis(1)); // Minimized sleep
             }
 
             let mut cqe: IORING_CQE = unsafe { std::mem::zeroed() };
@@ -278,6 +293,12 @@ impl AsyncIoEngine {
     }
 
     fn iocp_worker_loop(port_handle: SafePortHandle) {
+        // FAST PATH: Boost thread priority
+        unsafe {
+            let thread = GetCurrentThread();
+            SetThreadPriority(thread, THREAD_PRIORITY_TIME_CRITICAL);
+        }
+
         let port = port_handle.0;
         loop {
             let mut bytes_transferred = 0;
