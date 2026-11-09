@@ -41,7 +41,7 @@ impl FileSystemContext for SymStripePoolFs {
 
     fn get_volume_info(&self, out_info: &mut VolumeInfo) -> winfsp::Result<()> {
         let (total_free, total_size) = match self.policy {
-            1 => calc_raid0_capacity(&self.members, &self.stripe_config.drive_weights),
+            1 => calc_raid0_capacity(&self.members, &self.stripe_config.read().drive_weights),
             2 => calc_raid1_capacity(&self.members),
             _ => calc_jbod_capacity(&self.members),
         };
@@ -628,11 +628,11 @@ impl FileSystemContext for SymStripePoolFs {
                     file_size = meta.size;
                 }
 
-                let stripe_size = self.stripe_config.stripe_size_bytes;
+                let stripe_size = self.stripe_config.read().stripe_size_bytes;
                 let num_parts = (file_size + stripe_size.saturating_sub(1)) / stripe_size.max(1);
 
                 for part_index in 0..=(num_parts + 2) {
-                    let target_drive = self.stripe_config.map_part_to_drive(part_index);
+                    let target_drive = self.map_part_to_drive(node.file_id, part_index);
                     for ext in ["lz4", "zst", "raw"] {
                         let (old_store, old_legacy) =
                             self.resolve_part_paths(target_drive, &old_rel, part_index, ext);

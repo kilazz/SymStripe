@@ -189,7 +189,7 @@ impl ShardedFileNodes {
 pub struct SymStripePoolFs {
     pub members: Arc<Vec<PathBuf>>,
     pub policy: i32,
-    pub stripe_config: StripeConfig,
+    pub stripe_config: Arc<RwLock<StripeConfig>>,
     pub custom_size_gb: u64,
     pub pool_codec: VfsCodec,
     pub tiered_storage: bool,
@@ -259,11 +259,11 @@ impl SymStripePoolFs {
         let effective_stripe = stripe_size_bytes.max(MIN_HDD_OPTIMAL_STRIPE_BYTES);
         let cache_budget_bytes = (ram_cache_mb as usize).max(512) * 1024 * 1024;
 
-        let stripe_config = if let Some(weights) = drive_weights {
+        let stripe_config = Arc::new(RwLock::new(if let Some(weights) = drive_weights {
             StripeConfig::new_weighted(effective_stripe, weights)
         } else {
             StripeConfig::new(effective_stripe, num_drives)
-        };
+        }));
 
         let meta_db_path = members[0].clone();
         let meta_db = Arc::new(MetadataDb::new(&meta_db_path).expect("Failed to init Metadata DB"));
@@ -333,7 +333,7 @@ impl SymStripePoolFs {
 
         let member_count = members.len();
         let tiering_worker = Arc::new(TieringWorker::new(10));
-        let compactor_worker = Arc::new(CompactorWorker::new(600)); // 10 minutes interval
+        let compactor_worker = Arc::new(CompactorWorker::new(600));
 
         let burst_path = l2_cache_path.as_ref().map(|p| p.join(".symstripe_burst"));
         let burst_buffer = Arc::new(BurstBufferManager::new(burst_path));
@@ -380,6 +380,25 @@ impl SymStripePoolFs {
         replication_worker.start_background_thread(fs.clone());
 
         fs
+    }
+
+    #[inline]
+    pub fn map_part_to_drive(&self, file_id: u64, part_index: u64) -> usize {
+        if let Some(d) = self.meta_db.get_chunk_location(file_id, part_index) {
+            return d as usize;
+        }
+        self.stripe_config.read().map_part_to_drive(part_index)
+    }
+
+    #[inline]
+    pub fn record_part_drive(&self, file_id: u64, part_index: u64, drive_idx: usize) {
+        self.meta_db
+            .set_chunk_location(file_id, part_index, drive_idx as u8);
+    }
+
+    pub fn update_dynamic_weights(&self, weights: Vec<usize>) {
+        let mut sc = self.stripe_config.write();
+        sc.update_weights(weights);
     }
 
     #[inline]

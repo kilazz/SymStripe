@@ -1,5 +1,3 @@
-// src/vfs/ops/cache_ops.rs
-
 use super::super::cache::CachedPart;
 use super::super::fs::{LoadingLeaderGuard, SymStripePoolFs};
 use super::super::node::{PartKey, VfsCodec};
@@ -39,7 +37,7 @@ impl SymStripePoolFs {
             return true;
         }
 
-        let target_drive_idx = self.stripe_config.map_part_to_drive(part.part_index);
+        let target_drive_idx = self.map_part_to_drive(part.file_id, part.part_index);
         let ext = match part.codec {
             VfsCodec::Lz4 => "lz4",
             VfsCodec::Zstd => "zst",
@@ -80,6 +78,10 @@ impl SymStripePoolFs {
                 part.dirty_min = usize::MAX;
                 part.dirty_max = 0;
 
+                self.record_part_drive(part.file_id, part.part_index, target_drive_idx);
+                self.meta_db
+                    .mark_chunk_modified(part.file_id, part.part_index);
+
                 if self.l2_cache_path.is_some()
                     && self.meta_db.is_in_l2(part.file_id, part.part_index)
                 {
@@ -116,9 +118,11 @@ impl SymStripePoolFs {
         // Guaranteed Data Integrity: only mark not dirty if physical write succeeds
         match fs::write(&base_path, &compressed) {
             Ok(_) => {
-                // Persist checksum to MetadataDb
                 self.meta_db
                     .set_checksum(part.file_id, part.part_index, checksum);
+                self.record_part_drive(part.file_id, part.part_index, target_drive_idx);
+                self.meta_db
+                    .mark_chunk_modified(part.file_id, part.part_index);
 
                 let diff = new_len as i64 - old_len as i64;
                 if diff > 0 {
@@ -192,7 +196,7 @@ impl SymStripePoolFs {
                 part_index: part_idx,
             };
             if let Some(part_arc) = self.global_cache.lookup(&key) {
-                let target_drive = self.stripe_config.map_part_to_drive(part_idx);
+                let target_drive = self.map_part_to_drive(node.file_id, part_idx);
                 drive_buckets
                     .entry(target_drive)
                     .or_default()
@@ -257,31 +261,72 @@ impl SymStripePoolFs {
         self.cache_misses.fetch_add(1, Ordering::Relaxed);
         self.meta_db.increment_heat(node.file_id, part_index);
 
-        let rel = node.rel_path();
         let mut data = Vec::new();
         let mut loaded_codec = node.file_codec;
 
-        // Try L2 SSD Cache first
-        if self.l2_cache_path.is_some()
-            && self.meta_db.is_in_l2(node.file_id, part_index)
-            && let Some(l2_path) = self.get_l2_cache_path(node.file_id, part_index)
+        // =====================================================================
+        // TRUE CoW RESOLUTION: Read unmodified chunk from parent clone source
+        // =====================================================================
+        let parent_clone_info = if !self.meta_db.is_chunk_modified(node.file_id, part_index) {
+            self.meta_db.get_clone_parent(node.file_id)
+        } else {
+            None
+        };
+
+        let (lookup_file_id, lookup_rel, lookup_drive) =
+            if let Some((parent_id, ref parent_rel)) = parent_clone_info {
+                let parent_drive = self.map_part_to_drive(parent_id, part_index);
+                (parent_id, parent_rel.clone(), parent_drive)
+            } else {
+                (node.file_id, node.rel_path(), target_drive_idx)
+            };
+
+        // Check RAM cache of parent
+        let parent_key = PartKey {
+            file_id: lookup_file_id,
+            part_index,
+        };
+        if lookup_file_id != node.file_id
+            && let Some(parent_part) = self.global_cache.lookup(&parent_key)
+        {
+            let p = parent_part.read();
+            data = p.data.clone();
+            loaded_codec = p.codec;
+        }
+
+        // Try NVMe Burst Buffer before hitting mechanical disks (Read-After-Write Consistency)
+        if data.is_empty()
+            && self.burst_buffer.is_enabled()
+            && let Some(burst_data) = self
+                .burst_buffer
+                .read_staged_chunk(lookup_file_id, part_index)
+        {
+            data = burst_data;
+            loaded_codec = VfsCodec::Store;
+        }
+
+        // Try L2 SSD Cache
+        if data.is_empty()
+            && self.l2_cache_path.is_some()
+            && self.meta_db.is_in_l2(lookup_file_id, part_index)
+            && let Some(l2_path) = self.get_l2_cache_path(lookup_file_id, part_index)
         {
             if let Ok(l2_data) = fs::read(&l2_path) {
                 data = l2_data;
                 loaded_codec = VfsCodec::Store;
             } else {
-                self.meta_db.set_l2_flag(node.file_id, part_index, false);
+                self.meta_db.set_l2_flag(lookup_file_id, part_index, false);
             }
         }
 
-        // Read from member disks
+        // Read physical chunk from member disks
         if data.is_empty() {
             let (store_lz4, legacy_lz4) =
-                self.resolve_part_paths(target_drive_idx, &rel, part_index, "lz4");
+                self.resolve_part_paths(lookup_drive, &lookup_rel, part_index, "lz4");
             let (store_zst, legacy_zst) =
-                self.resolve_part_paths(target_drive_idx, &rel, part_index, "zst");
+                self.resolve_part_paths(lookup_drive, &lookup_rel, part_index, "zst");
             let (store_raw, legacy_raw) =
-                self.resolve_part_paths(target_drive_idx, &rel, part_index, "raw");
+                self.resolve_part_paths(lookup_drive, &lookup_rel, part_index, "raw");
 
             let lz4_p = if store_lz4.exists() {
                 store_lz4
@@ -299,7 +344,7 @@ impl SymStripePoolFs {
                 legacy_raw
             };
 
-            let _spindle_guard = self.spindle_throttles[target_drive_idx].acquire();
+            let _spindle_guard = self.spindle_throttles[lookup_drive].acquire();
             let mut raw_bytes_read = Vec::new();
 
             if lz4_p.exists()
@@ -322,23 +367,22 @@ impl SymStripePoolFs {
             // Checksum verification and auto-healing
             if !raw_bytes_read.is_empty() {
                 let actual_hash = xxh3_64(&raw_bytes_read);
-                if let Some(expected_hash) = self.meta_db.get_checksum(node.file_id, part_index)
+                if let Some(expected_hash) = self.meta_db.get_checksum(lookup_file_id, part_index)
                     && actual_hash != expected_hash
                 {
                     self.log(format!(
                         "⚠️ [BIT-ROT DETECTED] Checksum mismatch for chunk #{} in '{}'! Expected {:016X}, got {:016X}.",
-                        part_index, rel, expected_hash, actual_hash
+                        part_index, lookup_rel, expected_hash, actual_hash
                     ));
 
-                    // Auto-healing: attempt fallback from .backup if available
-                    let backup_p = self.members[0].join(format!("{}.backup", rel));
+                    let backup_p = self.members[0].join(format!("{}.backup", lookup_rel));
                     if backup_p.exists() {
                         self.log(format!(
                             "🩹 [AUTO-HEALING] Attempting chunk recovery from backup: {}",
                             backup_p.display()
                         ));
                         if let Ok(clean_data) = fs::read(&backup_p) {
-                            let stripe_size = self.stripe_config.stripe_size_bytes as usize;
+                            let stripe_size = self.stripe_config.read().stripe_size_bytes as usize;
                             let offset = (part_index as usize) * stripe_size;
                             if offset < clean_data.len() {
                                 let end = (offset + stripe_size).min(clean_data.len());
@@ -353,7 +397,6 @@ impl SymStripePoolFs {
                     }
                 }
 
-                // Decompress validated payload
                 data = match loaded_codec {
                     VfsCodec::Lz4 => {
                         lz4_flex::decompress_size_prepended(&raw_bytes_read).unwrap_or_default()
@@ -403,7 +446,7 @@ impl SymStripePoolFs {
             dirty_max: 0,
             referenced: AtomicBool::new(true),
             codec: loaded_codec,
-            rel_path: rel.clone(),
+            rel_path: node.rel_path(),
             part_index,
             file_id: node.file_id,
         }));
@@ -413,12 +456,10 @@ impl SymStripePoolFs {
         // Aware I/O Container Prefetching (IoStore & Adaptive Stride Detection)
         if allow_prefetch {
             let mut prefetch_queue: Vec<(u64, u64)> = Vec::new();
-            let lower_rel = rel.to_lowercase();
+            let lower_rel = node.rel_path().to_lowercase();
 
-            // 1. Unreal Engine IoStore (.utoc -> .ucas) aware clustering:
-            // When game metadata/TOC is read, aggressively warm the entry-point data containers
             if lower_rel.ends_with(".utoc") {
-                let ucas_rel = rel[..rel.len() - 5].to_string() + ".ucas";
+                let ucas_rel = node.rel_path()[..node.rel_path().len() - 5].to_string() + ".ucas";
                 if let Some(ucas_meta) = self.read_meta_entry(&ucas_rel) {
                     for p in 0..4 {
                         prefetch_queue.push((ucas_meta.file_id, p));
@@ -427,10 +468,8 @@ impl SymStripePoolFs {
             } else {
                 let last = node.last_accessed_part.swap(part_index, Ordering::Relaxed);
                 let file_size = *node.file_size.lock();
-                let stripe_size = self.stripe_config.stripe_size_bytes;
+                let stripe_size = self.stripe_config.read().stripe_size_bytes;
 
-                // 2. Adaptive Stride Detection:
-                // If a steady stride between requested blocks is detected (e.g. streaming mipmaps)
                 if last != u64::MAX && part_index > last {
                     let stride = part_index - last;
                     if stride <= 4 {
@@ -442,7 +481,6 @@ impl SymStripePoolFs {
                         }
                     }
                 } else {
-                    // Standard linear lookahead
                     for step in 1..=2 {
                         let next_p = part_index + step;
                         if next_p.saturating_mul(stripe_size) < file_size {
@@ -452,7 +490,6 @@ impl SymStripePoolFs {
                 }
             }
 
-            // Batch submit to IoEngine (IoRing / IOCP)
             let mut in_flight = self.prefetch_in_flight.lock();
             let mut loads = self.in_flight_loads.lock();
 
@@ -468,7 +505,7 @@ impl SymStripePoolFs {
                     in_flight.insert(p_key);
                     loads.insert(p_key, Arc::new(parking_lot::Condvar::new()));
 
-                    let target_d = self.stripe_config.map_part_to_drive(p_idx);
+                    let target_d = self.map_part_to_drive(fid, p_idx);
                     self.io_engine
                         .submit_prefetch(self.clone(), Arc::clone(node), p_key, target_d);
                 }

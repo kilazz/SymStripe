@@ -58,6 +58,7 @@ pub trait PoolSession: Send + Sync {
     fn sample_and_reset_io(&self) -> (Vec<u64>, Vec<u64>);
     fn get_stats(&self) -> PoolSessionStats;
     fn trigger_tiering(&self) -> Result<usize, String>;
+    fn update_weights(&self, _weights: Vec<usize>) {}
 }
 
 /// Trait for platform-specific filesystem operations.

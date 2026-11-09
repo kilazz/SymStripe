@@ -61,7 +61,7 @@ impl TieringWorker {
                 continue;
             }
 
-            let target_drive = fs.stripe_config.map_part_to_drive(part_index);
+            let target_drive = fs.map_part_to_drive(file_id, part_index);
             let target_bus = crate::win32::get_path_bus_type(&fs.members[target_drive]);
 
             // Only offload if the chunk is on a slower HDD/SATA spindle

@@ -76,6 +76,10 @@ impl PoolSession for WinFspPoolSession {
     fn trigger_tiering(&self) -> Result<usize, String> {
         self.0.trigger_tiering()
     }
+
+    fn update_weights(&self, weights: Vec<usize>) {
+        self.0.update_weights(weights);
+    }
 }
 
 pub struct Win32FileOps;

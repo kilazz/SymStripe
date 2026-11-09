@@ -10,6 +10,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+const BURST_MAGIC: &[u8; 8] = b"SYMSTB01";
+const BURST_HEADER_SIZE: usize = 32;
+
 pub struct StagedChunkMeta {
     pub file_id: u64,
     pub part_index: u64,
@@ -18,7 +21,7 @@ pub struct StagedChunkMeta {
     pub length: usize,
 }
 
-/// NVMe Write-Back Burst Buffer Manager:
+/// NVMe Write-Back Burst Buffer Manager with Crash Recovery:
 /// Absorbs high-bandwidth game patches and write spikes at NVMe line speed,
 /// staging them in an NVMe directory and flushing to target HDDs in linear order.
 pub struct BurstBufferManager {
@@ -30,13 +33,67 @@ pub struct BurstBufferManager {
 
 impl BurstBufferManager {
     pub fn new(burst_path: Option<PathBuf>) -> Self {
+        let mut pending_queue = VecDeque::new();
+        let mut staged_index = HashMap::new();
+
         if let Some(ref p) = burst_path {
             let _ = fs::create_dir_all(p);
+
+            // =================================================================
+            // CRASH RECOVERY: Scan burst directory for unflushed chunks
+            // =================================================================
+            let mut recovered_count = 0;
+            if let Ok(entries) = fs::read_dir(p) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension().and_then(|e| e.to_str()) == Some("burst")
+                        && let Ok(mut f) = File::open(&path)
+                    {
+                        let mut header = [0u8; BURST_HEADER_SIZE];
+                        if f.read_exact(&mut header).is_ok() && &header[0..8] == BURST_MAGIC {
+                            let file_id = u64::from_le_bytes(header[8..16].try_into().unwrap());
+                            let part_index = u64::from_le_bytes(header[16..24].try_into().unwrap());
+                            let target_drive_idx =
+                                u64::from_le_bytes(header[24..32].try_into().unwrap()) as usize;
+
+                            let data_len = fs::metadata(&path)
+                                .map(|m| m.len())
+                                .unwrap_or(0)
+                                .saturating_sub(BURST_HEADER_SIZE as u64)
+                                as usize;
+
+                            let key = PartKey {
+                                file_id,
+                                part_index,
+                            };
+                            staged_index.insert(
+                                key,
+                                StagedChunkMeta {
+                                    file_id,
+                                    part_index,
+                                    target_drive_idx,
+                                    length: data_len,
+                                },
+                            );
+                            pending_queue.push_back(key);
+                            recovered_count += 1;
+                        }
+                    }
+                }
+            }
+
+            if recovered_count > 0 {
+                eprintln!(
+                    "🔄 [BURST RECOVERY] Recovered {} unflushed burst chunk(s) from previous run.",
+                    recovered_count
+                );
+            }
         }
+
         Self {
             burst_dir: burst_path,
-            pending_queue: Arc::new(Mutex::new(VecDeque::new())),
-            staged_index: Arc::new(Mutex::new(HashMap::new())),
+            pending_queue: Arc::new(Mutex::new(pending_queue)),
+            staged_index: Arc::new(Mutex::new(staged_index)),
             stop_signal: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -51,7 +108,7 @@ impl BurstBufferManager {
             .map(|d| d.join(format!("{}_{}.burst", file_id, part_index)))
     }
 
-    /// Fast NVMe synchronous write (completes at SSD speed in <1ms)
+    /// Fast NVMe synchronous write with 32-byte recovery header (completes at SSD speed in <1ms)
     pub fn stage_chunk(
         &self,
         file_id: u64,
@@ -63,11 +120,18 @@ impl BurstBufferManager {
             return false;
         };
 
+        let mut header = [0u8; BURST_HEADER_SIZE];
+        header[0..8].copy_from_slice(BURST_MAGIC);
+        header[8..16].copy_from_slice(&file_id.to_le_bytes());
+        header[16..24].copy_from_slice(&part_index.to_le_bytes());
+        header[24..32].copy_from_slice(&(target_drive_idx as u64).to_le_bytes());
+
         if let Ok(mut f) = OpenOptions::new()
             .create(true)
             .write(true)
             .truncate(true)
             .open(&path)
+            && f.write_all(&header).is_ok()
             && f.write_all(data).is_ok()
             && f.sync_all().is_ok()
         {
@@ -95,14 +159,13 @@ impl BurstBufferManager {
     }
 
     /// Checks if a requested chunk currently resides in the NVMe burst staging area
-    #[allow(dead_code)]
     pub fn read_staged_chunk(&self, file_id: u64, part_index: u64) -> Option<Vec<u8>> {
         let path = self.burst_chunk_path(file_id, part_index)?;
         if path.exists() {
             let mut f = File::open(&path).ok()?;
             let mut buf = Vec::new();
-            if f.read_to_end(&mut buf).is_ok() {
-                return Some(buf);
+            if f.read_to_end(&mut buf).is_ok() && buf.len() >= BURST_HEADER_SIZE {
+                return Some(buf[BURST_HEADER_SIZE..].to_vec());
             }
         }
         None
@@ -154,7 +217,11 @@ impl BurstBufferManager {
 
                 for (key, file_id, part_index, drive_idx) in to_flush {
                     let burst_file = burst_dir.join(format!("{}_{}.burst", file_id, part_index));
-                    if let Ok(data) = fs::read(&burst_file) {
+                    if let Ok(raw_bytes) = fs::read(&burst_file)
+                        && raw_bytes.len() >= BURST_HEADER_SIZE
+                    {
+                        let payload = &raw_bytes[BURST_HEADER_SIZE..];
+
                         // Persist to final physical member disk
                         let (store_p, legacy_p) = fs_ref.resolve_part_paths(
                             drive_idx,
@@ -166,8 +233,9 @@ impl BurstBufferManager {
                         if let Some(parent) = p.parent() {
                             let _ = fs::create_dir_all(parent);
                         }
+
                         let _guard = fs_ref.spindle_throttles[drive_idx].acquire();
-                        if fs::write(&p, &data).is_ok() {
+                        if fs::write(&p, payload).is_ok() {
                             let _ = fs::remove_file(&burst_file);
                             index.lock().remove(&key);
                         } else {

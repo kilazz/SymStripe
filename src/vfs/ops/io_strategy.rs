@@ -87,7 +87,10 @@ impl SymStripePoolFs {
         write_offset: u64,
     ) -> winfsp::Result<()> {
         let buffer_len = buffer.len();
-        let slices = self.stripe_config.map_io_slices(write_offset, buffer_len);
+        let slices = self
+            .stripe_config
+            .read()
+            .map_io_slices(write_offset, buffer_len);
         let mut tasks = Vec::with_capacity(slices.len());
         let mut remaining_buf = buffer;
 
@@ -125,6 +128,10 @@ impl SymStripePoolFs {
             part.dirty_max = part.dirty_max.max(end_pos);
             part.codec = codec;
             part.referenced.store(true, Ordering::Relaxed);
+
+            self.record_part_drive(node.file_id, slice.part_index, slice.target_drive_idx);
+            self.meta_db
+                .mark_chunk_modified(node.file_id, slice.part_index);
 
             if self.burst_buffer.is_enabled() {
                 self.burst_buffer.stage_chunk(
@@ -205,7 +212,10 @@ impl SymStripePoolFs {
         offset: u64,
         bytes_to_read: usize,
     ) -> winfsp::Result<u32> {
-        let slices = self.stripe_config.map_io_slices(offset, bytes_to_read);
+        let slices = self
+            .stripe_config
+            .read()
+            .map_io_slices(offset, bytes_to_read);
         let mut tasks = Vec::with_capacity(slices.len());
         let mut remaining_dest = target_slice;
 
@@ -293,7 +303,7 @@ impl SymStripePoolFs {
             return;
         }
 
-        let stripe_size = self.stripe_config.stripe_size_bytes;
+        let stripe_size = self.stripe_config.read().stripe_size_bytes;
         let last_kept_part = new_size / stripe_size;
         let old_num_parts = (old_size + stripe_size.saturating_sub(1)) / stripe_size.max(1);
 
@@ -304,6 +314,7 @@ impl SymStripePoolFs {
             };
             self.global_cache.remove(&k);
             self.meta_db.remove_checksum(node.file_id, p_idx);
+            self.meta_db.remove_chunk_location(node.file_id, p_idx);
 
             if self.l2_cache_path.is_some() {
                 if let Some(l2_path) = self.get_l2_cache_path(node.file_id, p_idx) {
@@ -329,7 +340,7 @@ impl SymStripePoolFs {
         }
 
         for p_idx in (last_kept_part + 1)..=old_num_parts {
-            let target_drive = self.stripe_config.map_part_to_drive(p_idx);
+            let target_drive = self.map_part_to_drive(node.file_id, p_idx);
             for ext in ["lz4", "zst", "raw"] {
                 let (store_p, legacy_p) = self.resolve_part_paths(target_drive, &rel, p_idx, ext);
                 for p in [store_p, legacy_p] {
@@ -368,11 +379,12 @@ impl SymStripePoolFs {
                 file_size = meta.size;
             }
 
-            let stripe_size = self.stripe_config.stripe_size_bytes;
+            let stripe_size = self.stripe_config.read().stripe_size_bytes;
             let num_parts = (file_size + stripe_size.saturating_sub(1)) / stripe_size.max(1);
 
             for part_index in 0..=(num_parts + 2) {
                 self.meta_db.remove_checksum(node.file_id, part_index);
+                self.meta_db.remove_chunk_location(node.file_id, part_index);
 
                 if self.l2_cache_path.is_some() {
                     if let Some(l2_path) = self.get_l2_cache_path(node.file_id, part_index) {
@@ -381,7 +393,7 @@ impl SymStripePoolFs {
                     self.meta_db.set_l2_flag(node.file_id, part_index, false);
                 }
 
-                let target_drive_idx = self.stripe_config.map_part_to_drive(part_index);
+                let target_drive_idx = self.map_part_to_drive(node.file_id, part_index);
                 for ext in ["lz4", "zst", "raw"] {
                     let (store_p, legacy_p) =
                         self.resolve_part_paths(target_drive_idx, rel, part_index, ext);

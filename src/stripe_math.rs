@@ -11,7 +11,7 @@ pub struct StripeSlice {
     pub length: usize,
 }
 
-/// Configuration parameters for RAID-0 block extent striping with asymmetric weighted distribution.
+/// Dynamic RAID-0 block extent striping with on-the-fly asymmetric weighted distribution.
 #[derive(Clone, Debug)]
 pub struct StripeConfig {
     /// Size of each stripe block in bytes (e.g., 16 MB, 64 MB).
@@ -59,6 +59,33 @@ impl StripeConfig {
             drive_weights: weights,
             schedule,
         }
+    }
+
+    /// Dynamically updates drive weights and rebuilds the schedule on the fly without pool re-mount.
+    pub fn update_weights(&mut self, weights: Vec<usize>) {
+        if weights.is_empty() {
+            return;
+        }
+
+        let mut schedule = Vec::new();
+        for (drive_idx, &weight) in weights.iter().enumerate() {
+            for _ in 0..weight.max(1) {
+                schedule.push(drive_idx);
+            }
+        }
+
+        if schedule.is_empty() {
+            schedule = (0..weights.len()).collect();
+        }
+
+        self.drive_weights = weights;
+        self.schedule = schedule;
+    }
+
+    /// Returns the currently active interleaved schedule slice.
+    #[allow(dead_code)]
+    pub fn get_schedule(&self) -> &[usize] {
+        &self.schedule
     }
 
     /// Centralized deterministic mapping of a stripe block to its physical target drive.
@@ -130,5 +157,18 @@ mod tests {
         assert_eq!(config.map_part_to_drive(3), 0); // Part 3 -> Drive 0
         assert_eq!(config.map_part_to_drive(4), 0); // Part 4 -> Drive 0
         assert_eq!(config.map_part_to_drive(5), 1); // Part 5 -> Drive 1
+    }
+
+    #[test]
+    fn test_dynamic_weight_update() {
+        let mut config = StripeConfig::new(4 * 1024 * 1024, 2);
+        assert_eq!(config.schedule, vec![0, 1]);
+
+        config.update_weights(vec![3, 1]);
+        assert_eq!(config.schedule, vec![0, 0, 0, 1]);
+        assert_eq!(config.map_part_to_drive(0), 0);
+        assert_eq!(config.map_part_to_drive(1), 0);
+        assert_eq!(config.map_part_to_drive(2), 0);
+        assert_eq!(config.map_part_to_drive(3), 1);
     }
 }

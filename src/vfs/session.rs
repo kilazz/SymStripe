@@ -75,6 +75,10 @@ impl VfsPoolSession {
         let count = self.fs_ref.tiering_worker.run_scan_now(&self.fs_ref);
         Ok(count)
     }
+
+    pub fn update_weights(&self, weights: Vec<usize>) {
+        self.fs_ref.update_dynamic_weights(weights);
+    }
 }
 
 impl Drop for VfsPoolSession {
