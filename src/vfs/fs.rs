@@ -421,7 +421,7 @@ impl SymStripePoolFs {
     pub(crate) fn sub_used_bytes(&self, val: u64) {
         let _ = self
             .pool_used_bytes
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |x| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |x| {
                 Some(x.saturating_sub(val))
             });
     }

@@ -240,6 +240,6 @@ mod tests {
         let loaded: AppConfig =
             serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
         assert_eq!(loaded.profiles[0].name, "Test Profile");
-        assert_eq!(loaded.auto_start, true);
+        assert!(loaded.auto_start);
     }
 }
