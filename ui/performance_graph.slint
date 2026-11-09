@@ -17,6 +17,11 @@ export component PerformanceGraph inherits Rectangle {
     in property <float> lat_b2_pct: 0.0;
     in property <float> lat_b3_pct: 0.0;
     in property <float> lat_b4_pct: 0.0;
+    in property <string> lat_b1_text: "0%";
+    in property <string> lat_b2_text: "0%";
+    in property <string> lat_b3_text: "0%";
+    in property <string> lat_b4_text: "0%";
+    in property <string> lat_window_info: "Idle (60s)";
 
     in property <float> cache_efficiency_pct: 0.91;
     in property <string> cache_efficiency_text: "91%";
@@ -174,15 +179,26 @@ export component PerformanceGraph inherits Rectangle {
                 }
             }
 
+            // Upgraded IOPS Latency Distribution Panel
             VerticalLayout {
-                width: 240px;
+                width: 270px;
                 spacing: Theme.space-xs;
 
-                Text {
-                    text: @tr("IOPS Latency Distribution (ms)");
-                    font-size: Theme.fs-sm;
-                    font-weight: 700;
-                    color: Theme.text-muted;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: @tr("IOPS Latency Distribution (ms)");
+                        font-size: Theme.fs-sm;
+                        font-weight: 700;
+                        color: Theme.text-muted;
+                    }
+
+                    Text {
+                        text: root.lat_window_info;
+                        font-family: "Consolas";
+                        font-size: Theme.fs-xs;
+                        color: Theme.text-dim;
+                    }
                 }
 
                 Rectangle {
@@ -193,61 +209,210 @@ export component PerformanceGraph inherits Rectangle {
                     border-color: Theme.canvas-border;
 
                     VerticalLayout {
-                        padding: Theme.space-md;
-                        spacing: Theme.space-sm;
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        padding-top: Theme.space-sm;
+                        padding-bottom: Theme.space-md;
+                        spacing: Theme.space-xs;
 
-                        Rectangle {
+                        // 4 Columns with Square-Root scaling for clear visibility of tail stalls
+                        hist-area := HorizontalLayout {
                             vertical-stretch: 1;
-                            min-height: 48px;
-                            clip: true;
+                            min-height: 80px;
+                            spacing: 8px;
 
-                            Rectangle {
-                                y: parent.height - 1px;
-                                height: 1px;
-                                background: #252530;
+                            // Bucket 1: <1ms (RAM / Hit)
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: end;
+
+                                Text {
+                                    text: root.lat_b1_text;
+                                    font-family: "Consolas";
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    color: root.lat_b1_pct > 0.0 ? #22d3ee : Theme.text-dim;
+                                    horizontal-alignment: center;
+                                }
+
+                                bar-slot-1 := Rectangle {
+                                    vertical-stretch: 1;
+                                    background: #14141d;
+                                    border-radius: 2px;
+
+                                    Rectangle {
+                                        y: parent.height - self.height;
+                                        height: root.lat_b1_pct > 0.0 ? max(5px, parent.height * Math.sqrt(root.lat_b1_pct)) : 1px;
+                                        background: root.lat_b1_pct > 0.0 ? #22d3ee : #252530;
+                                        border-radius: 2px;
+                                    }
+                                }
+
+                                Text {
+                                    text: "<1ms";
+                                    font-size: 10px;
+                                    font-weight: 800;
+                                    color: Theme.text-bright;
+                                    horizontal-alignment: center;
+                                }
+
+                                Text {
+                                    text: "RAM";
+                                    font-size: 8px;
+                                    font-weight: 700;
+                                    color: #22d3ee;
+                                    horizontal-alignment: center;
+                                }
                             }
 
-                            Rectangle {
-                                x: parent.width * 0.12;
-                                width: 28px;
-                                height: max(3px, parent.height * root.lat_b1_pct);
-                                y: parent.height - self.height;
-                                background: #22d3ee;
-                                border-radius: 2px;
+                            // Bucket 2: 1-5ms (Fast SSD / L2)
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: end;
+
+                                Text {
+                                    text: root.lat_b2_text;
+                                    font-family: "Consolas";
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    color: root.lat_b2_pct > 0.0 ? #3b82f6 : Theme.text-dim;
+                                    horizontal-alignment: center;
+                                }
+
+                                bar-slot-2 := Rectangle {
+                                    vertical-stretch: 1;
+                                    background: #14141d;
+                                    border-radius: 2px;
+
+                                    Rectangle {
+                                        y: parent.height - self.height;
+                                        height: root.lat_b2_pct > 0.0 ? max(5px, parent.height * Math.sqrt(root.lat_b2_pct)) : 1px;
+                                        background: root.lat_b2_pct > 0.0 ? #3b82f6 : #252530;
+                                        border-radius: 2px;
+                                    }
+                                }
+
+                                Text {
+                                    text: "1-5ms";
+                                    font-size: 10px;
+                                    font-weight: 800;
+                                    color: Theme.text-bright;
+                                    horizontal-alignment: center;
+                                }
+
+                                Text {
+                                    text: "SSD";
+                                    font-size: 8px;
+                                    font-weight: 700;
+                                    color: #3b82f6;
+                                    horizontal-alignment: center;
+                                }
                             }
 
-                            Rectangle {
-                                x: parent.width * 0.36;
-                                width: 28px;
-                                height: max(3px, parent.height * root.lat_b2_pct);
-                                y: parent.height - self.height;
-                                background: #3b82f6;
-                                border-radius: 2px;
+                            // Bucket 3: 5-20ms (SATA / Queue)
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: end;
+
+                                Text {
+                                    text: root.lat_b3_text;
+                                    font-family: "Consolas";
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    color: root.lat_b3_pct > 0.0 ? Theme.accent-amber : Theme.text-dim;
+                                    horizontal-alignment: center;
+                                }
+
+                                bar-slot-3 := Rectangle {
+                                    vertical-stretch: 1;
+                                    background: #14141d;
+                                    border-radius: 2px;
+
+                                    Rectangle {
+                                        y: parent.height - self.height;
+                                        height: root.lat_b3_pct > 0.0 ? max(5px, parent.height * Math.sqrt(root.lat_b3_pct)) : 1px;
+                                        background: root.lat_b3_pct > 0.0 ? Theme.accent-amber : #252530;
+                                        border-radius: 2px;
+                                    }
+                                }
+
+                                Text {
+                                    text: "5-20ms";
+                                    font-size: 10px;
+                                    font-weight: 800;
+                                    color: Theme.text-bright;
+                                    horizontal-alignment: center;
+                                }
+
+                                Text {
+                                    text: "SATA";
+                                    font-size: 8px;
+                                    font-weight: 700;
+                                    color: Theme.accent-amber;
+                                    horizontal-alignment: center;
+                                }
                             }
 
-                            Rectangle {
-                                x: parent.width * 0.60;
-                                width: 28px;
-                                height: max(3px, parent.height * root.lat_b3_pct);
-                                y: parent.height - self.height;
-                                background: Theme.accent-amber;
-                                border-radius: 2px;
-                            }
+                            // Bucket 4: >20ms (Spindle / Stall)
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: end;
 
-                            Rectangle {
-                                x: parent.width * 0.84;
-                                width: 28px;
-                                height: max(3px, parent.height * root.lat_b4_pct);
-                                y: parent.height - self.height;
-                                background: Theme.primary;
-                                border-radius: 2px;
+                                Text {
+                                    text: root.lat_b4_text;
+                                    font-family: "Consolas";
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    color: root.lat_b4_pct > 0.0 ? Theme.primary : Theme.text-dim;
+                                    horizontal-alignment: center;
+                                }
+
+                                bar-slot-4 := Rectangle {
+                                    vertical-stretch: 1;
+                                    background: #14141d;
+                                    border-radius: 2px;
+
+                                    Rectangle {
+                                        y: parent.height - self.height;
+                                        height: root.lat_b4_pct > 0.0 ? max(5px, parent.height * Math.sqrt(root.lat_b4_pct)) : 1px;
+                                        background: root.lat_b4_pct > 0.0 ? Theme.primary : #252530;
+                                        border-radius: 2px;
+                                    }
+                                }
+
+                                Text {
+                                    text: ">20ms";
+                                    font-size: 10px;
+                                    font-weight: 800;
+                                    color: root.lat_b4_pct > 0.0 ? Theme.primary : Theme.text-bright;
+                                    horizontal-alignment: center;
+                                }
+
+                                Text {
+                                    text: "Stall";
+                                    font-size: 8px;
+                                    font-weight: 700;
+                                    color: Theme.primary;
+                                    horizontal-alignment: center;
+                                }
                             }
+                        }
+
+                        // Summary Percentiles
+                        Rectangle {
+                            height: 1px;
+                            background: Theme.canvas-border;
                         }
 
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
                                 text: "Avg: " + root.avg_latency_text;
+                                font-family: "Consolas";
                                 font-size: Theme.fs-xs;
                                 font-weight: 700;
                                 color: Theme.accent-cyan;
@@ -255,6 +420,7 @@ export component PerformanceGraph inherits Rectangle {
 
                             Text {
                                 text: "p99: " + root.p99_latency_text;
+                                font-family: "Consolas";
                                 font-size: Theme.fs-xs;
                                 font-weight: 700;
                                 color: Theme.accent-amber;
@@ -262,6 +428,7 @@ export component PerformanceGraph inherits Rectangle {
 
                             Text {
                                 text: "p99.9: " + root.p999_latency_text;
+                                font-family: "Consolas";
                                 font-size: Theme.fs-xs;
                                 font-weight: 800;
                                 color: Theme.primary;

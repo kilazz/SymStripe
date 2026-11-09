@@ -43,6 +43,11 @@ export component WorkspaceView inherits VerticalLayout {
     in property <float> lat_b2_pct: 0.0;
     in property <float> lat_b3_pct: 0.0;
     in property <float> lat_b4_pct: 0.0;
+    in property <string> lat_b1_text: "0%";
+    in property <string> lat_b2_text: "0%";
+    in property <string> lat_b3_text: "0%";
+    in property <string> lat_b4_text: "0%";
+    in property <string> lat_window_info: "Idle (60s)";
     in property <float> cache_efficiency_pct: 0.91;
     in property <string> cache_efficiency_text: "91%";
     in property <bool> is_directstorage_ready: true;
@@ -188,6 +193,11 @@ export component WorkspaceView inherits VerticalLayout {
             lat_b2_pct: root.lat_b2_pct;
             lat_b3_pct: root.lat_b3_pct;
             lat_b4_pct: root.lat_b4_pct;
+            lat_b1_text: root.lat_b1_text;
+            lat_b2_text: root.lat_b2_text;
+            lat_b3_text: root.lat_b3_text;
+            lat_b4_text: root.lat_b4_text;
+            lat_window_info: root.lat_window_info;
             cache_efficiency_pct: root.cache_efficiency_pct;
             cache_efficiency_text: root.cache_efficiency_text;
             is_directstorage_ready: root.is_directstorage_ready;

@@ -28,13 +28,12 @@ export component AppWindow inherits Window {
 
     // Fluid Resizable Splitters
     in-out property <length> left_panel_width: 380px;
-    // Default 235px provides comfortable space for log + 135px telemetry panel
     in-out property <length> bottom_drawer_height: 235px;
 
     // Language State
     in-out property <bool> language_menu_open: false;
     in-out property <string> current_locale: "en";
-    in-out property <int> active_locale_idx: 0; // 0 = EN, 1 = RU
+    in-out property <int> active_locale_idx: 0;
     property <bool> is_ru: root.active_locale_idx == 1;
 
     // Profiles & Mode
@@ -113,6 +112,11 @@ export component AppWindow inherits Window {
     in-out property <float> lat_b2_pct: 0.0;
     in-out property <float> lat_b3_pct: 0.0;
     in-out property <float> lat_b4_pct: 0.0;
+    in-out property <string> lat_b1_text: "0%";
+    in-out property <string> lat_b2_text: "0%";
+    in-out property <string> lat_b3_text: "0%";
+    in-out property <string> lat_b4_text: "0%";
+    in-out property <string> lat_window_info: "Idle (60s)";
     in-out property <float> cache_efficiency_pct: 0.91;
     in-out property <string> cache_efficiency_text: "91%";
     in-out property <bool> is_directstorage_ready: true;
@@ -181,7 +185,6 @@ export component AppWindow inherits Window {
     callback disk_selected(int);
     callback cancel_current_task();
 
-    // ==================== MAIN RESIZABLE LAYOUT ====================
     VerticalLayout {
         padding-left: 10px;
         padding-right: 10px;
@@ -200,7 +203,6 @@ export component AppWindow inherits Window {
             delete_profile => { root.delete_profile(); }
         }
 
-        // ==================== WORKSPACE (SPLIT VIEW) ====================
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: 0px;
@@ -261,7 +263,6 @@ export component AppWindow inherits Window {
                 cancel_current_task => { root.cancel_current_task(); }
             }
 
-            // Interactive Horizontal Splitter
             Rectangle {
                 width: 8px;
                 background: transparent;
@@ -279,7 +280,6 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // ==================== RIGHT OBSERVABILITY WORKSPACE ====================
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 6px;
@@ -315,6 +315,11 @@ export component AppWindow inherits Window {
                     lat_b2_pct: root.lat_b2_pct;
                     lat_b3_pct: root.lat_b3_pct;
                     lat_b4_pct: root.lat_b4_pct;
+                    lat_b1_text: root.lat_b1_text;
+                    lat_b2_text: root.lat_b2_text;
+                    lat_b3_text: root.lat_b3_text;
+                    lat_b4_text: root.lat_b4_text;
+                    lat_window_info: root.lat_window_info;
                     cache_efficiency_pct: root.cache_efficiency_pct;
                     cache_efficiency_text: root.cache_efficiency_text;
                     is_directstorage_ready: root.is_directstorage_ready;
@@ -343,7 +348,6 @@ export component AppWindow inherits Window {
                     purge_standby_cache => { root.purge_standby_cache(); }
                 }
 
-                // Interactive Vertical Splitter Bar
                 Rectangle {
                     height: 8px;
                     background: transparent;
@@ -357,15 +361,13 @@ export component AppWindow inherits Window {
 
                     v_touch := TouchArea {
                         mouse-cursor: row-resize;
-                        // Safe constraint: minimum 215px ensures log + fixed 135px telemetry never overlaps
                         moved => { root.bottom_drawer_height = max(215px, min(500px, root.bottom_drawer_height - (self.mouse-y - self.pressed-y))); }
                     }
                 }
 
-                // Bottom Telemetry & Log Drawer
                 Rectangle {
                     height: root.bottom_drawer_height;
-                    clip: true; // Strictly prevents any visual element from spilling over StatusFooter
+                    clip: true;
 
                     LogDrawer {
                         log_text <=> root.log_text;

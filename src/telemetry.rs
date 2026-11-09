@@ -61,6 +61,18 @@ pub fn report_benchmark_io(drive_idx: usize, bytes: usize, latency_us: u64) {
     GLOBAL_IO_TRACKER.record_io(drive_idx, bytes, latency_us);
 }
 
+fn fmt_bucket_pct(pct: f32, count: u64) -> String {
+    if count == 0 || pct <= 0.0 {
+        "0%".to_string()
+    } else if pct < 0.001 {
+        "<0.1%".to_string()
+    } else if pct < 0.1 {
+        format!("{:.1}%", pct * 100.0)
+    } else {
+        format!("{:.0}%", pct * 100.0)
+    }
+}
+
 pub fn init_tray_and_telemetry(
     state: Arc<Mutex<AppState>>,
     ui_weak: slint::Weak<AppWindow>,
@@ -102,7 +114,7 @@ pub fn init_tray_and_telemetry(
         let mut last_topology_refresh = Instant::now();
 
         let mut accum_bytes: [u64; MAX_TRACKED_DRIVES] = [0; MAX_TRACKED_DRIVES];
-        let mut sec_latency_samples: Vec<u64> = Vec::with_capacity(512);
+        let mut sec_latency_samples: Vec<u64> = Vec::with_capacity(1024);
 
         static START_TIME: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
         let app_start_instant = START_TIME.get_or_init(Instant::now);
@@ -232,61 +244,40 @@ pub fn init_tray_and_telemetry(
                     sec_latency_samples.sort_unstable();
                     let n = sec_latency_samples.len();
 
-                    let avg_lat = if n > 0 {
-                        (sec_latency_samples.iter().sum::<u64>() as f32 / n as f32) / 1000.0
-                    } else {
-                        0.0
-                    };
-
-                    let p99_lat = if n > 0 {
-                        let idx = ((n as f64 * 0.99).floor() as usize).min(n - 1);
-                        (sec_latency_samples[idx] as f32) / 1000.0
-                    } else {
-                        0.0
-                    };
-
-                    let p999_lat = if n > 0 {
-                        let idx = ((n as f64 * 0.999).floor() as usize).min(n - 1);
-                        (sec_latency_samples[idx] as f32) / 1000.0
-                    } else {
-                        0.0
-                    };
-
-                    let (b1_pct, b2_pct, b3_pct, b4_pct) = if n > 0 {
-                        let mut c1 = 0;
-                        let mut c2 = 0;
-                        let mut c3 = 0;
-                        let mut c4 = 0;
-                        for &us in &sec_latency_samples {
-                            if us < 1000 {
-                                c1 += 1;
-                            } else if us < 5000 {
-                                c2 += 1;
-                            } else if us < 20000 {
-                                c3 += 1;
-                            } else {
-                                c4 += 1;
-                            }
+                    let mut c1 = 0u32;
+                    let mut c2 = 0u32;
+                    let mut c3 = 0u32;
+                    let mut c4 = 0u32;
+                    for &us in &sec_latency_samples {
+                        if us < 1000 {
+                            c1 += 1;
+                        } else if us < 5000 {
+                            c2 += 1;
+                        } else if us < 20000 {
+                            c3 += 1;
+                        } else {
+                            c4 += 1;
                         }
-                        let fn_len = n as f32;
-                        (
-                            c1 as f32 / fn_len,
-                            c2 as f32 / fn_len,
-                            c3 as f32 / fn_len,
-                            c4 as f32 / fn_len,
-                        )
-                    } else {
-                        (0.0, 0.0, 0.0, 0.0)
-                    };
+                    }
+
+                    let stride = (n / 250).max(1);
+                    let sample_subset: Vec<u32> = sec_latency_samples
+                        .iter()
+                        .step_by(stride)
+                        .take(250)
+                        .map(|&us| us.min(u32::MAX as u64) as u32)
+                        .collect();
 
                     let overall_max_lat_ms =
                         (sec_latency_samples.last().copied().unwrap_or(0) as f32) / 1000.0;
 
                     st.metrics.push_back(MetricPoint {
                         drive_speeds_mbs: speeds.clone(),
-                        drive_lats_ms: vec![p99_lat as u64, p999_lat as u64],
+                        drive_lats_ms: vec![],
                         total_mbs,
                         max_lat_ms: overall_max_lat_ms as u64,
+                        bucket_counts: [c1, c2, c3, c4],
+                        latency_samples: sample_subset,
                     });
 
                     if st.metrics.len() > 300 {
@@ -298,12 +289,72 @@ pub fn init_tray_and_telemetry(
 
                     let mut dynamic_max = 50.0_f32;
                     let mut win_peak = 0.0_f32;
+
+                    let mut win_total_b1 = 0u64;
+                    let mut win_total_b2 = 0u64;
+                    let mut win_total_b3 = 0u64;
+                    let mut win_total_b4 = 0u64;
+                    let mut win_all_samples: Vec<u32> = Vec::with_capacity(4096);
+
                     for pt in st.metrics.iter().skip(skip) {
                         win_peak = win_peak.max(pt.total_mbs);
                         for &spd in &pt.drive_speeds_mbs {
                             dynamic_max = dynamic_max.max(spd * 1.15);
                         }
+                        win_total_b1 += pt.bucket_counts[0] as u64;
+                        win_total_b2 += pt.bucket_counts[1] as u64;
+                        win_total_b3 += pt.bucket_counts[2] as u64;
+                        win_total_b4 += pt.bucket_counts[3] as u64;
+                        win_all_samples.extend_from_slice(&pt.latency_samples);
                     }
+
+                    let win_total_ops = win_total_b1 + win_total_b2 + win_total_b3 + win_total_b4;
+                    let (b1_pct, b2_pct, b3_pct, b4_pct) = if win_total_ops > 0 {
+                        let fn_ops = win_total_ops as f32;
+                        (
+                            win_total_b1 as f32 / fn_ops,
+                            win_total_b2 as f32 / fn_ops,
+                            win_total_b3 as f32 / fn_ops,
+                            win_total_b4 as f32 / fn_ops,
+                        )
+                    } else {
+                        (0.0, 0.0, 0.0, 0.0)
+                    };
+
+                    let b1_txt = fmt_bucket_pct(b1_pct, win_total_b1);
+                    let b2_txt = fmt_bucket_pct(b2_pct, win_total_b2);
+                    let b3_txt = fmt_bucket_pct(b3_pct, win_total_b3);
+                    let b4_txt = fmt_bucket_pct(b4_pct, win_total_b4);
+
+                    let win_info = if win_total_ops > 0 {
+                        format!("{} ops ({}s)", win_total_ops, win)
+                    } else {
+                        format!("Idle ({}s)", win)
+                    };
+
+                    win_all_samples.sort_unstable();
+                    let wn = win_all_samples.len();
+
+                    let avg_lat = if wn > 0 {
+                        (win_all_samples.iter().map(|&x| x as f64).sum::<f64>() / wn as f64) as f32
+                            / 1000.0
+                    } else {
+                        0.0
+                    };
+
+                    let p99_lat = if wn > 0 {
+                        let idx = ((wn as f64 * 0.99).floor() as usize).min(wn - 1);
+                        (win_all_samples[idx] as f32) / 1000.0
+                    } else {
+                        0.0
+                    };
+
+                    let p999_lat = if wn > 0 {
+                        let idx = ((wn as f64 * 0.999).floor() as usize).min(wn - 1);
+                        (win_all_samples[idx] as f32) / 1000.0
+                    } else {
+                        0.0
+                    };
 
                     let mut graph_data = Vec::new();
                     for pt in st.metrics.iter().skip(skip) {
@@ -502,46 +553,6 @@ pub fn init_tray_and_telemetry(
                     };
                     st.selected_disk_idx = next_selected;
 
-                    // =============================================================
-                    // ADAPTIVE ASYMMETRIC WEIGHTING ENGINE
-                    // =============================================================
-                    if let Some(session) = &st.pool_session {
-                        let prof = &st.config.profiles[st.config.active_profile_index];
-                        let num_drives = prof.pool_members.len();
-
-                        if prof.pool_policy == 1 && num_drives >= 2 {
-                            let lat1 = GLOBAL_IO_TRACKER.lats_us[0].load(Ordering::Relaxed) / 1000;
-                            let lat2 = GLOBAL_IO_TRACKER.lats_us[1].load(Ordering::Relaxed) / 1000;
-
-                            static CURRENT_WEIGHTS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
-                            let mut w_lock = CURRENT_WEIGHTS.lock();
-                            if w_lock.is_empty() {
-                                *w_lock = vec![1; num_drives];
-                            }
-
-                            let mut target_weights = vec![1; num_drives];
-
-                            // If Drive 2 latency spikes above 100ms and Drive 1 is fast
-                            if lat2 > 100 && lat1 < 30 {
-                                target_weights[0] = 3;
-                                target_weights[1] = 1;
-                            } else if lat1 > 100 && lat2 < 30 {
-                                target_weights[0] = 1;
-                                target_weights[1] = 3;
-                            }
-
-                            if *w_lock != target_weights {
-                                session.update_weights(target_weights.clone());
-                                let msg = format!(
-                                    "⚡ [ADAPTIVE STRIPING] Drive latency imbalance (D1: {}ms, D2: {}ms). Dynamic schedule adjusted to {:?}.",
-                                    lat1, lat2, target_weights
-                                );
-                                crate::ui::helpers::append_log(&ui_weak_telemetry, &msg);
-                                *w_lock = target_weights;
-                            }
-                        }
-                    }
-
                     g_update = Some((
                         graph_data,
                         insights_code,
@@ -558,6 +569,11 @@ pub fn init_tray_and_telemetry(
                         b2_pct,
                         b3_pct,
                         b4_pct,
+                        b1_txt,
+                        b2_txt,
+                        b3_txt,
+                        b4_txt,
+                        win_info,
                     ));
 
                     accum_bytes = [0; MAX_TRACKED_DRIVES];
@@ -653,6 +669,11 @@ pub fn init_tray_and_telemetry(
                     b2_pct,
                     b3_pct,
                     b4_pct,
+                    b1_txt,
+                    b2_txt,
+                    b3_txt,
+                    b4_txt,
+                    win_info,
                 )) = stats_graph
                 {
                     ui.set_graph_data(ModelRc::new(VecModel::from(g_data)));
@@ -667,6 +688,11 @@ pub fn init_tray_and_telemetry(
                     ui.set_lat_b2_pct(b2_pct);
                     ui.set_lat_b3_pct(b3_pct);
                     ui.set_lat_b4_pct(b4_pct);
+                    ui.set_lat_b1_text(b1_txt.into());
+                    ui.set_lat_b2_text(b2_txt.into());
+                    ui.set_lat_b3_text(b3_txt.into());
+                    ui.set_lat_b4_text(b4_txt.into());
+                    ui.set_lat_window_info(win_info.into());
 
                     ui.set_topology_disks(ModelRc::new(VecModel::from(topo_disks)));
                     ui.set_vfs_agg_read_speed(format!("{:.1} MB/s", win_peak).into());

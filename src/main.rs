@@ -41,6 +41,8 @@ pub struct MetricPoint {
     pub drive_lats_ms: Vec<u64>,
     pub total_mbs: f32,
     pub max_lat_ms: u64,
+    pub bucket_counts: [u32; 4],
+    pub latency_samples: Vec<u32>,
 }
 
 pub struct AppState {
