@@ -57,22 +57,26 @@ export component StatTile inherits Rectangle {
         padding: Theme.space-sm;
         alignment: center;
         spacing: 2px;
-        Text {
-            text: root.title;
-            font-size: Theme.fs-sm;
-            color: Theme.text-muted;
-            horizontal-alignment: center;
-            overflow: elide;
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                text: root.title;
+                font-size: Theme.fs-sm;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
         }
 
-        Text {
-            text: root.value;
-            font-family: "Consolas";
-            font-size: Theme.fs-xl;
-            font-weight: 800;
-            color: root.value-color;
-            horizontal-alignment: center;
-            overflow: elide;
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                text: root.value;
+                font-family: "Consolas";
+                font-size: Theme.fs-xl;
+                font-weight: 800;
+                color: root.value-color;
+                overflow: elide;
+            }
         }
     }
 }
@@ -84,13 +88,15 @@ export component FieldRow inherits HorizontalLayout {
     height: Theme.row-h;
     spacing: Theme.space-sm;
 
-    Text {
-        width: root.label-width;
-        text: root.label;
-        font-size: Theme.fs-md;
-        color: Theme.text-main;
-        vertical-alignment: center;
-        overflow: elide;
+    VerticalLayout {
+        alignment: center;
+        Text {
+            width: root.label-width;
+            text: root.label;
+            font-size: Theme.fs-md;
+            color: Theme.text-main;
+            overflow: elide;
+        }
     }
 
     @children
@@ -137,13 +143,14 @@ export component MemberList inherits Rectangle {
 
     if root.items.length == 0: VerticalLayout {
         alignment: center;
-        Text {
-            text: root.empty-text;
-            font-size: Theme.fs-md;
-            color: Theme.text-dim;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            overflow: elide;
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                text: root.empty-text;
+                font-size: Theme.fs-md;
+                color: Theme.text-dim;
+                overflow: elide;
+            }
         }
     }
 
@@ -163,13 +170,15 @@ export component MemberList inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 6px;
                     padding-right: 6px;
-                    Text {
-                        text: item.text;
-                        font-family: "Consolas";
-                        font-size: Theme.fs-md;
-                        color: root.accent;
-                        vertical-alignment: center;
-                        overflow: elide;
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: item.text;
+                            font-family: "Consolas";
+                            font-size: Theme.fs-md;
+                            color: root.accent;
+                            overflow: elide;
+                        }
                     }
                 }
 
@@ -186,18 +195,22 @@ export component EmptyState inherits VerticalLayout {
     alignment: center;
     spacing: Theme.space-md;
 
-    Text {
-        text: root.title;
-        font-size: Theme.fs-xl;
-        font-weight: 800;
-        color: Theme.text-dim;
-        horizontal-alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        Text {
+            text: root.title;
+            font-size: Theme.fs-xl;
+            font-weight: 800;
+            color: Theme.text-dim;
+        }
     }
 
-    Text {
-        text: root.subtitle;
-        font-size: Theme.fs-md;
-        color: Theme.text-dim;
-        horizontal-alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        Text {
+            text: root.subtitle;
+            font-size: Theme.fs-md;
+            color: Theme.text-dim;
+        }
     }
 }

@@ -44,7 +44,6 @@ export global Theme {
     out property <color> text-dim: #6B7280;
     out property <color> text-bright: #FFFFFF;
 
-    // Unified surface tokens for canvases / charts (replaces hardcoded hexes)
     out property <color> canvas-bg: #101014;
     out property <color> canvas-border: #24242E;
     out property <color> canvas-deep: #111115;
@@ -56,13 +55,11 @@ export global Theme {
     out property <color> active-text: #FFFFFF;
     out property <color> on-accent-dark: #0F172A;
 
-    // Unified spacing tokens (use everywhere instead of magic numbers)
     out property <length> space-xs: 4px;
     out property <length> space-sm: 6px;
     out property <length> space-md: 8px;
     out property <length> space-lg: 12px;
 
-    // Unified corner radius + control heights
     out property <length> radius-sm: 3px;
     out property <length> radius-md: 4px;
     out property <length> radius-lg: 6px;
@@ -70,7 +67,6 @@ export global Theme {
     out property <length> button-h: 32px;
     out property <length> row-h: 28px;
 
-    // Unified font scale
     out property <length> fs-xs: 9px;
     out property <length> fs-sm: 10px;
     out property <length> fs-md: 11px;
@@ -104,9 +100,6 @@ export component Card inherits Rectangle {
     }
 }
 
-// Fixed height so the swatch and label share one baseline inside a 28px
-// legend lane. The swatch is wrapped in a centered layout because a
-// fixed-size child of a HorizontalLayout would sit at the top otherwise.
 export component LegendBadge inherits HorizontalLayout {
     in property <color> badge-color;
     in property <string> label;
@@ -125,12 +118,14 @@ export component LegendBadge inherits HorizontalLayout {
         }
     }
 
-    Text {
-        text: root.label;
-        color: Theme.text-main;
-        font-size: Theme.fs-md;
-        vertical-alignment: center;
-        overflow: elide;
+    VerticalLayout {
+        alignment: center;
+        Text {
+            text: root.label;
+            color: Theme.text-main;
+            font-size: Theme.fs-md;
+            overflow: elide;
+        }
     }
 }
 
@@ -146,7 +141,7 @@ export component CustomButton {
     Rectangle {
         width: 100%;
         height: 100%;
-        background: !root.enabled ? Theme.surface-nested : (ta.has-hover ? root.primary-color.brighter(12%) : root.primary-color);
+        background: !root.enabled ? Theme.surface-nested : (ta.pressed ? root.primary-color.darker(15%) : (ta.has-hover ? root.primary-color.brighter(12%) : root.primary-color));
         border-radius: Theme.radius-md;
         border-width: 1px;
         border-color: !root.enabled ? Theme.border-subtle : root.primary-color.darker(10%);

@@ -217,7 +217,8 @@ export component BlockMap inherits Rectangle {
             }
 
             Rectangle {
-                min-height: 56px;
+                vertical-stretch: 0;
+                height: 52px;
                 background: Theme.surface-card;
                 border-radius: Theme.radius-md;
                 border-width: 1px;
@@ -286,14 +287,14 @@ export component BlockMap inherits Rectangle {
                     }
                 }
 
-                if root.selected_block_idx < 0 || root.selected_block_idx >= root.blocks.length: VerticalLayout {
-                    alignment: center;
-                    Text {
-                        text: @tr("Click any physical block above to inspect drive allocation, offset, and RAM residency.");
-                        font-size: Theme.fs-md;
-                        color: Theme.text-dim;
-                        horizontal-alignment: center;
-                    }
+                if root.selected_block_idx < 0 || root.selected_block_idx >= root.blocks.length: Text {
+                    width: 100%;
+                    height: 100%;
+                    text: @tr("Click any physical block above to inspect drive allocation, offset, and RAM residency.");
+                    font-size: Theme.fs-md;
+                    color: Theme.text-dim;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
             }
         }

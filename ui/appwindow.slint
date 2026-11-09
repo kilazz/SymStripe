@@ -30,7 +30,7 @@ export component AppWindow inherits Window {
     in-out property <length> left_panel_width: 380px;
     in-out property <length> bottom_drawer_height: 220px;
 
-    // Language state
+    // Language State
     in-out property <bool> language_menu_open: false;
     in-out property <string> current_locale: "en";
     in-out property <int> active_locale_idx: 0; // 0 = EN, 1 = RU
@@ -59,7 +59,7 @@ export component AppWindow inherits Window {
     in-out property <string> vfs_agg_read_speed: "0.0 MB/s";
     in-out property <string> vfs_agg_write_speed: "0.0 MB/s";
 
-    // In-Place Paradigm Properties
+    // In-Place Optimizer Properties
     in-out property <string> primary_path: "";
     in-out property <[StandardListViewItem]> target_drives_list: [];
     in-out property <string> min_size_mb_text: "64";
@@ -99,7 +99,7 @@ export component AppWindow inherits Window {
     in-out property <string> total_io_text: "0.0 MB/s";
     in-out property <bool> is_io_active: false;
 
-    // Graph & Percentile Latencies
+    // Performance Graph & Percentile Latencies
     in-out property <[GraphPoint]> graph_data: [];
     in-out property <string> insights_text: "⚪ System Idle";
     in-out property <string> perf_peak_speed_text: "50.0 MB/s";
@@ -112,7 +112,7 @@ export component AppWindow inherits Window {
     in-out property <string> cache_efficiency_text: "91%";
     in-out property <bool> is_directstorage_ready: true;
 
-    // Diagnostics Data
+    // Diagnostics Telemetry Data
     in-out property <[VolumeDiagUI]> volume_diagnostics: [];
     in-out property <[SmartDiskUI]> smart_diagnostics: [];
     in-out property <string> bench_ram_bandwidth: "—";
@@ -125,7 +125,7 @@ export component AppWindow inherits Window {
     in-out property <int> bench_stalls_count: 0;
     in-out property <bool> has_bench_results: false;
 
-    // Status & Logs
+    // Execution Status & Logs
     in-out property <string> smart_alert_text: "";
     in-out property <float> progress: 0.0;
     in-out property <bool> is_processing: false;
@@ -178,8 +178,11 @@ export component AppWindow inherits Window {
 
     // ==================== MAIN RESIZABLE LAYOUT ====================
     VerticalLayout {
-        padding: 6px;
-        spacing: 6px;
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-bottom: 10px;
+        padding-top: 12px; // Positioned lower from the window frame controls
+        spacing: 8px;
 
         TopHeader {
             is_ru: root.is_ru;
@@ -257,6 +260,7 @@ export component AppWindow inherits Window {
             Rectangle {
                 width: 8px;
                 background: transparent;
+
                 Rectangle {
                     x: 2px;
                     width: 4px;
@@ -334,6 +338,7 @@ export component AppWindow inherits Window {
                 Rectangle {
                     height: 8px;
                     background: transparent;
+
                     Rectangle {
                         y: 2px;
                         height: 4px;
@@ -347,9 +352,10 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // BOTTOM TELEMETRY & LOG DRAWER
+                // Bottom Telemetry & Log Drawer
                 Rectangle {
                     height: root.bottom_drawer_height;
+
                     LogDrawer {
                         log_text <=> root.log_text;
                         is_ru: root.is_ru;

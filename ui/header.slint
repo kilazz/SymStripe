@@ -1,4 +1,4 @@
-﻿import { Theme, CustomButton } from "theme.slint";
+﻿import { Theme } from "theme.slint";
 
 export component TopHeader inherits Rectangle {
     in property <bool> is_ru: false;
@@ -11,189 +11,275 @@ export component TopHeader inherits Rectangle {
     callback create_profile();
     callback delete_profile();
 
-    height: 44px;
+    // Comfortable header height for clean vertical centering
+    height: 50px;
     background: Theme.surface-dark;
-    border-radius: Theme.radius-md;
+    border-radius: Theme.radius-lg;
     border-width: 1px;
     border-color: Theme.border-subtle;
+
+    // Unified 32px control height for strict optical alignment
+    property <length> ctrl-h: 32px;
 
     HorizontalLayout {
         padding-left: Theme.space-lg;
         padding-right: Theme.space-lg;
-        spacing: Theme.space-md;
         alignment: space-between;
 
+        // Brand / Logo Section (Centered Vertically)
         VerticalLayout {
             alignment: center;
-            spacing: 1px;
+            spacing: 2px;
+
             Text {
                 text: "SymStripe";
                 font-size: Theme.fs-xl;
                 font-weight: 800;
                 color: Theme.text-bright;
+                vertical-alignment: center;
             }
 
             Text {
                 text: @tr("Parallel Storage Accelerator");
                 font-size: Theme.fs-xs;
                 color: Theme.accent-cyan;
+                vertical-alignment: center;
                 overflow: elide;
             }
         }
 
-        HorizontalLayout {
-            spacing: Theme.space-md;
+        // Right Action Bar (Centered Vertically and Positioned Cleanly)
+        VerticalLayout {
             alignment: center;
 
-            // Profile selector: custom dark stepper instead of native white ComboBox
             HorizontalLayout {
-                spacing: Theme.space-xs;
+                spacing: 7px;
                 alignment: center;
 
+                // --- Profile Selector Carousel ---
                 Rectangle {
-                    width: 150px;
-                    height: Theme.control-h;
+                    width: 172px;
+                    height: root.ctrl-h;
                     background: Theme.surface-nested;
-                    border-radius: Theme.radius-sm;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Theme.border-card;
+                    clip: true;
+
+                    HorizontalLayout {
+                        spacing: 0px;
+
+                        // Previous Profile Arrow [‹]
+                        Rectangle {
+                            width: 28px;
+                            height: 100%;
+                            background: prev_touch.pressed ? Theme.surface-hover.darker(10%) : (prev_touch.has-hover ? Theme.surface-hover : transparent);
+
+                            Text {
+                                width: 100%;
+                                height: 100%;
+                                text: "‹";
+                                font-size: 16px;
+                                font-weight: 700;
+                                color: prev_touch.has-hover ? Theme.text-bright : Theme.text-muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            prev_touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if root.profile_names.length > 0 {
+                                        root.active_profile_idx = root.active_profile_idx > 0 ?
+                                            root.active_profile_idx - 1 : root.profile_names.length - 1;
+                                        root.profile_selected(root.active_profile_idx);
+                                    }
+                                }
+                            }
+                        }
+
+                        // Active Profile Name (Centered)
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 100%;
+
+                            Text {
+                                width: 100%;
+                                height: 100%;
+                                text: root.profile_names.length > 0 && root.active_profile_idx >= 0 && root.active_profile_idx < root.profile_names.length ?
+                                    root.profile_names[root.active_profile_idx] : "—";
+                                font-size: Theme.fs-md;
+                                font-weight: 700;
+                                color: Theme.text-bright;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        // Next Profile Arrow [›]
+                        Rectangle {
+                            width: 28px;
+                            height: 100%;
+                            background: next_touch.pressed ? Theme.surface-hover.darker(10%) : (next_touch.has-hover ? Theme.surface-hover : transparent);
+
+                            Text {
+                                width: 100%;
+                                height: 100%;
+                                text: "›";
+                                font-size: 16px;
+                                font-weight: 700;
+                                color: next_touch.has-hover ? Theme.text-bright : Theme.text-muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            next_touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if root.profile_names.length > 0 {
+                                        root.active_profile_idx = (root.active_profile_idx + 1) < root.profile_names.length ?
+                                            root.active_profile_idx + 1 : 0;
+                                        root.profile_selected(root.active_profile_idx);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // --- Add Profile Button [+] ---
+                Rectangle {
+                    width: 32px;
+                    height: root.ctrl-h;
+                    background: add_touch.pressed ? #059669.darker(15%) : (add_touch.has-hover ? #10B981 : #059669);
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #047857;
+
+                    Text {
+                        width: 100%;
+                        height: 100%;
+                        text: "+";
+                        font-size: 18px;
+                        font-weight: 800;
+                        color: #FFFFFF;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    add_touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.create_profile(); }
+                    }
+                }
+
+                // --- Delete Profile Button [−] ---
+                Rectangle {
+                    width: 32px;
+                    height: root.ctrl-h;
+                    background: root.profile_names.length <= 1 ? Theme.surface-nested :
+                        (del_touch.pressed ? Theme.surface-hover.darker(10%) :
+                        (del_touch.has-hover ? Theme.surface-hover : Theme.surface-nested));
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Theme.border-card;
+
+                    Text {
+                        width: 100%;
+                        height: 100%;
+                        text: "−";
+                        font-size: 16px;
+                        font-weight: 800;
+                        color: root.profile_names.length <= 1 ? Theme.text-dim : (del_touch.has-hover ? Theme.danger : Theme.text-muted);
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    del_touch := TouchArea {
+                        enabled: root.profile_names.length > 1;
+                        mouse-cursor: root.profile_names.length > 1 ? pointer : default;
+                        clicked => { root.delete_profile(); }
+                    }
+                }
+
+                // Subtle Centered Divider
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 1px;
+                        height: 20px;
+                        background: Theme.border-card;
+                    }
+                }
+
+                // --- Language Capsule Switcher [ EN | RU ] ---
+                Rectangle {
+                    width: 80px;
+                    height: root.ctrl-h;
+                    background: Theme.surface-nested;
+                    border-radius: 6px;
                     border-width: 1px;
                     border-color: Theme.border-card;
 
                     HorizontalLayout {
-                        spacing: 2px;
-                        alignment: center;
+                        padding: 3px;
+                        spacing: 3px;
 
-                        Text {
-                            text: "‹";
-                            width: 20px;
-                            font-size: Theme.fs-md;
-                            color: Theme.text-muted;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            TouchArea {
-                                width: 100%;
-                                height: 100%;
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    if root.profile_names.length > 0 {
-                                        root.active_profile_idx = Math.mod(root.active_profile_idx - 1, root.profile_names.length);
-                                        root.profile_selected(root.active_profile_idx);
-                                    }
-                                }
-                            }
-                        }
-
-                        Text {
+                        // EN Segment
+                        Rectangle {
                             horizontal-stretch: 1;
-                            text: root.profile_names.length > 0 && root.active_profile_idx >= 0 && root.active_profile_idx < root.profile_names.length ? root.profile_names[root.active_profile_idx] : "—";
-                            font-size: Theme.fs-md;
-                            font-weight: 700;
-                            color: Theme.text-bright;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
+                            background: root.active_locale_idx == 0 ? Theme.accent-cyan : (en_touch.has-hover ? Theme.surface-hover : transparent);
+                            border-radius: 4px;
 
-                        Text {
-                            text: "›";
-                            width: 20px;
-                            font-size: Theme.fs-md;
-                            color: Theme.text-muted;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            TouchArea {
+                            Text {
                                 width: 100%;
                                 height: 100%;
+                                text: "EN";
+                                font-size: 11px;
+                                font-weight: 800;
+                                color: root.active_locale_idx == 0 ? #0F172A : (en_touch.has-hover ? Theme.text-bright : Theme.text-dim);
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            en_touch := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => {
-                                    if root.profile_names.length > 0 {
-                                        root.active_profile_idx = Math.mod(root.active_profile_idx + 1, root.profile_names.length);
-                                        root.profile_selected(root.active_profile_idx);
+                                    if root.active_locale_idx != 0 {
+                                        root.active_locale_idx = 0;
+                                        root.language_switched("en");
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                CustomButton {
-                    width: 28px;
-                    height: Theme.control-h;
-                    text: "+";
-                    primary-color: Theme.accent-emerald;
-                    clicked => { root.create_profile(); }
-                }
+                        // RU Segment
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: root.active_locale_idx == 1 ? Theme.accent-cyan : (ru_touch.has-hover ? Theme.surface-hover : transparent);
+                            border-radius: 4px;
 
-                CustomButton {
-                    width: 28px;
-                    height: Theme.control-h;
-                    text: "−";
-                    primary-color: Theme.surface-nested;
-                    enabled: root.profile_names.length > 1;
-                    clicked => { root.delete_profile(); }
-                }
-            }
+                            Text {
+                                width: 100%;
+                                height: 100%;
+                                text: "RU";
+                                font-size: 11px;
+                                font-weight: 800;
+                                color: root.active_locale_idx == 1 ? #0F172A : (ru_touch.has-hover ? Theme.text-bright : Theme.text-dim);
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
 
-            Rectangle {
-                width: 1px;
-                height: 24px;
-                background: Theme.border-card;
-            }
-
-            // Language toggle: larger hit targets than raw Text
-            HorizontalLayout {
-                spacing: 2px;
-                alignment: center;
-
-                Rectangle {
-                    width: 38px;
-                    height: Theme.control-h;
-                    background: root.active_locale_idx == 0 ? Theme.accent-cyan : Theme.surface-nested;
-                    border-radius: Theme.radius-sm;
-                    Text {
-                        width: 100%;
-                        height: 100%;
-                        text: "EN";
-                        font-size: Theme.fs-md;
-                        font-weight: 800;
-                        color: root.active_locale_idx == 0 ? Theme.active-text : Theme.text-dim;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-
-                    en-touch := TouchArea {
-                        width: 100%;
-                        height: 100%;
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.active_locale_idx = 0;
-                            root.language_switched("en");
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: 38px;
-                    height: Theme.control-h;
-                    background: root.active_locale_idx == 1 ? Theme.accent-cyan : Theme.surface-nested;
-                    border-radius: Theme.radius-sm;
-                    Text {
-                        width: 100%;
-                        height: 100%;
-                        text: "RU";
-                        font-size: Theme.fs-md;
-                        font-weight: 800;
-                        color: root.active_locale_idx == 1 ? Theme.active-text : Theme.text-dim;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-
-                    TouchArea {
-                        width: 100%;
-                        height: 100%;
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.active_locale_idx = 1;
-                            root.language_switched("ru");
+                            ru_touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if root.active_locale_idx != 1 {
+                                        root.active_locale_idx = 1;
+                                        root.language_switched("ru");
+                                    }
+                                }
+                            }
                         }
                     }
                 }
