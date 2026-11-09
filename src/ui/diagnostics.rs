@@ -44,7 +44,7 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             let _ = stdin.write_all(report.as_bytes());
         }
 
-        append_log(&weak, &t("ui.ai_report_copied"));
+        append_log(&weak, &t("AI diagnostic report copied to clipboard."));
     });
 
     let state_arc = state.clone();
@@ -62,11 +62,17 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         let w = weak.clone();
         match platform_file_ops().purge_standby_list_and_file_cache() {
             Ok(()) => {
-                append_log(&w, &t("ui.purged_success"));
-                update_status(&w, &t("ui.standby_purged_status"));
+                append_log(
+                    &w,
+                    &t("Standby list and system file cache purged successfully."),
+                );
+                update_status(&w, &t("Standby cache purged."));
             }
             Err(err) => {
-                append_log(&w, &tf("ui.purge_error", &[("err", &err)]));
+                append_log(
+                    &w,
+                    &tf("Failed to purge standby cache: {err}", &[("err", &err)]),
+                );
                 update_status(&w, "Purge failed.");
             }
         }
@@ -137,11 +143,14 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                 append_log(
                     &w,
                     &tf(
-                        "benchmark.starting",
+                        "Starting parallel storage benchmark across {drives} drive(s) [{mode}]...",
                         &[("drives", &total_drives.to_string()), ("mode", &mode_str)],
                     ),
                 );
-                update_status(&w, &t("benchmark.profiling_ram"));
+                update_status(
+                    &w,
+                    &t("Profiling host RAM bandwidth and Direct I/O latency..."),
+                );
 
                 if token.is_cancelled() {
                     let _ = w.upgrade_in_event_loop(|ui| {
@@ -165,18 +174,18 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
 
                 match run_benchmark_test(Path::new(&src_dir), &targets) {
                     Ok(res) => {
-                        append_log(&w, &t("benchmark.hw_bus_limits"));
+                        append_log(&w, &t("--- STORAGE BUS & BUFFER TELEMETRY ---"));
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.ram_bandwidth",
+                                "Host RAM Bandwidth: {gb} GB/s",
                                 &[("gb", &format!("{:.1}", res.ram_bandwidth_gbs))],
                             ),
                         );
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.cold_io",
+                                "Cold Physical Read ({bus}): {mb} MB/s",
                                 &[
                                     ("bus", &res.bus_label),
                                     ("mb", &format!("{:.1}", res.disk_cold_mbs)),
@@ -186,7 +195,7 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.warm_io",
+                                "Warm Cached Read ({bus}): {mb} MB/s",
                                 &[
                                     ("bus", &res.bus_label),
                                     ("mb", &format!("{:.1}", res.disk_warm_mbs)),
@@ -194,11 +203,11 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                             ),
                         );
 
-                        append_log(&w, &t("benchmark.concurrent_read_hdr"));
+                        append_log(&w, &t("--- PARALLEL ARRAY READ PERFORMANCE ---"));
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.single_drive",
+                                "Single Drive Read: {mb} MB/s",
                                 &[("mb", &format!("{:.1}", res.single_speed_mbs))],
                             ),
                         );
@@ -206,7 +215,7 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                             append_log(
                                 &w,
                                 &tf(
-                                    "benchmark.drive_speed",
+                                    "Drive {drive} Speed: {mb} MB/s",
                                     &[
                                         ("drive", &(d_idx + 1).to_string()),
                                         ("mb", &format!("{:.1}", spd)),
@@ -217,7 +226,7 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.multi_drive",
+                                "Parallel Multi-Drive Read ({drives} drives): {mb} MB/s",
                                 &[
                                     ("drives", &res.drives_tested.to_string()),
                                     ("mb", &format!("{:.1}", res.parallel_speed_mbs)),
@@ -227,45 +236,45 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.measured_boost",
+                                "Measured Acceleration Boost: {boost}%",
                                 &[("boost", &format!("{:+.1}", res.boost_percentage))],
                             ),
                         );
 
-                        append_log(&w, &t("benchmark.streaming_hdr"));
+                        append_log(&w, &t("--- ASSET STREAMING SIMULATION (RANDOM I/O) ---"));
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.streaming_iops",
+                                "Streaming IOPS: {iops} ops/s",
                                 &[("iops", &format!("{:.1}", res.streaming_iops))],
                             ),
                         );
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.streaming_tput",
+                                "Streaming Throughput: {mb} MB/s",
                                 &[("mb", &format!("{:.1}", res.streaming_throughput_mbs))],
                             ),
                         );
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.streaming_lat",
+                                "Average Latency: {lat} ms",
                                 &[("lat", &format!("{:.2}", res.avg_latency_ms))],
                             ),
                         );
                         append_log(
                             &w,
                             &tf(
-                                "benchmark.streaming_stalls",
+                                "Streaming Stalls (>250ms): {stalls}",
                                 &[("stalls", &res.streaming_stalls.to_string())],
                             ),
                         );
 
                         if let Some(mount_path) = vfs_mount {
                             append_log(&w, " ");
-                            append_log(&w, &t("benchmark.vfs_bench_hdr"));
-                            update_status(&w, "Profiling VFS RAM Cache & Async IoEngine...");
+                            append_log(&w, &t("--- VFS ACCELERATION LAYER BENCHMARK ---"));
+                            update_status(&w, &t("Profiling VFS RAM Cache & Async IoEngine..."));
 
                             let v_path =
                                 PathBuf::from(format!("{}\\", mount_path.trim_end_matches('\\')));
@@ -274,21 +283,21 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                                 append_log(
                                     &w,
                                     &tf(
-                                        "benchmark.vfs_seq",
+                                        "VFS Sequential Read: {mb} MB/s",
                                         &[("mb", &format!("{:.1}", vfs_res.seq_read_mbs))],
                                     ),
                                 );
                                 append_log(
                                     &w,
                                     &tf(
-                                        "benchmark.vfs_iops",
+                                        "VFS Streaming IOPS: {iops} ops/s",
                                         &[("iops", &format!("{:.1}", vfs_res.streaming_iops))],
                                     ),
                                 );
                                 append_log(
                                     &w,
                                     &tf(
-                                        "benchmark.vfs_tput",
+                                        "VFS Streaming Throughput: {mb} MB/s",
                                         &[(
                                             "mb",
                                             &format!("{:.1}", vfs_res.streaming_throughput_mbs),
@@ -298,14 +307,14 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                                 append_log(
                                     &w,
                                     &tf(
-                                        "benchmark.vfs_lat",
+                                        "VFS Average Latency: {lat} ms",
                                         &[("lat", &format!("{:.2}", vfs_res.avg_latency_ms))],
                                     ),
                                 );
                                 append_log(
                                     &w,
                                     &tf(
-                                        "benchmark.vfs_stalls",
+                                        "VFS Streaming Stalls: {stalls}",
                                         &[("stalls", &vfs_res.stalls.to_string())],
                                     ),
                                 );
@@ -316,7 +325,7 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                                 append_log(
                                     &w,
                                     &tf(
-                                        "benchmark.vfs_boost",
+                                        "VFS Software Acceleration Boost: {boost}%",
                                         &[("boost", &format!("{:+.1}", vfs_boost))],
                                     ),
                                 );
@@ -345,11 +354,14 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                             ui.set_progress(1.0);
                             ui.set_is_processing(false);
                             ui.set_status_is_error(false);
-                            ui.set_status_msg(t("ui.benchmark_complete").into());
+                            ui.set_status_msg(t("Benchmark completed.").into());
                         });
                     }
                     Err(err) => {
-                        append_log(&w, &tf("ui.benchmark_error", &[("err", &err.to_string())]));
+                        append_log(
+                            &w,
+                            &tf("Benchmark failed: {err}", &[("err", &err.to_string())]),
+                        );
                         let _ = w.upgrade_in_event_loop(|ui| {
                             ui.set_is_processing(false);
                             ui.set_status_is_error(true);
@@ -368,8 +380,8 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             "Scan Drives",
             weak.clone(),
             move |w, _token| {
-                append_log(&w, &t("benchmark.smart_hdr"));
-                update_status(&w, "Querying hardware S.M.A.R.T. status...");
+                append_log(&w, &t("--- PHYSICAL DISK & S.M.A.R.T. STATUS ---"));
+                update_status(&w, &t("Querying hardware S.M.A.R.T. status..."));
 
                 let smart_disks = platform_file_ops().query_smart_disks();
                 let mut warning_found = false;
@@ -399,7 +411,10 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                 }
 
                 if warning_found {
-                    append_log(&w, &t("ui.smart_warning"));
+                    append_log(
+                        &w,
+                        &t("⚠️ S.M.A.R.T. Alert detected on one or more drives!"),
+                    );
                     let _ = w.upgrade_in_event_loop(|ui| {
                         ui.set_smart_alert_text(
                             "⚠️ S.M.A.R.T. Warning detected! Keep Safe Mode (.backup) enabled."
@@ -407,13 +422,16 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                         );
                     });
                 } else {
-                    append_log(&w, &t("ui.smart_healthy"));
+                    append_log(
+                        &w,
+                        &t("✅ All queried physical drives report Healthy S.M.A.R.T. status."),
+                    );
                     let _ = w.upgrade_in_event_loop(|ui| {
                         ui.set_smart_alert_text("".into());
                     });
                 }
 
-                append_log(&w, &t("benchmark.bypassio_hdr"));
+                append_log(&w, &t("--- DIRECTSTORAGE BYPASSIO STATUS ---"));
                 let mut vol_ui_items = Vec::new();
                 let mut any_bypass = false;
 
@@ -452,7 +470,7 @@ pub fn bind_diagnostics_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                     ui.set_status_msg("Diagnostics scan complete.".into());
                 });
 
-                update_status(&w, &t("ui.scan_complete"));
+                update_status(&w, &t("Diagnostics scan complete."));
             },
         );
     });

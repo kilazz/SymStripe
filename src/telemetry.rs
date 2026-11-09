@@ -16,7 +16,7 @@ pub const MAX_TRACKED_DRIVES: usize = 8;
 
 pub struct StorageIoTracker {
     pub bytes: [AtomicU64; MAX_TRACKED_DRIVES],
-    pub lats: [AtomicU64; MAX_TRACKED_DRIVES],
+    pub lats_us: [AtomicU64; MAX_TRACKED_DRIVES],
 }
 
 impl StorageIoTracker {
@@ -32,7 +32,7 @@ impl StorageIoTracker {
                 AtomicU64::new(0),
                 AtomicU64::new(0),
             ],
-            lats: [
+            lats_us: [
                 AtomicU64::new(0),
                 AtomicU64::new(0),
                 AtomicU64::new(0),
@@ -46,10 +46,10 @@ impl StorageIoTracker {
     }
 
     #[inline]
-    pub fn record_io(&self, drive_idx: usize, byte_count: usize, latency_ms: u64) {
+    pub fn record_io(&self, drive_idx: usize, byte_count: usize, latency_us: u64) {
         if drive_idx < MAX_TRACKED_DRIVES {
             self.bytes[drive_idx].fetch_add(byte_count as u64, Ordering::Relaxed);
-            self.lats[drive_idx].fetch_max(latency_ms, Ordering::Relaxed);
+            self.lats_us[drive_idx].fetch_max(latency_us, Ordering::Relaxed);
         }
     }
 }
@@ -57,8 +57,8 @@ impl StorageIoTracker {
 pub static GLOBAL_IO_TRACKER: StorageIoTracker = StorageIoTracker::new();
 
 #[inline]
-pub fn report_benchmark_io(drive_idx: usize, bytes: usize, latency_ms: u64) {
-    GLOBAL_IO_TRACKER.record_io(drive_idx, bytes, latency_ms);
+pub fn report_benchmark_io(drive_idx: usize, bytes: usize, latency_us: u64) {
+    GLOBAL_IO_TRACKER.record_io(drive_idx, bytes, latency_us);
 }
 
 pub fn init_tray_and_telemetry(
@@ -148,7 +148,6 @@ pub fn init_tray_and_telemetry(
                 });
             }
 
-            // Dynamic Rescan of File Tree & Matrix Block Map
             let is_dirty = crate::vfs::fs::POOL_TOPOLOGY_DIRTY.swap(false, Ordering::Acquire);
             if is_dirty && last_topology_refresh.elapsed() >= Duration::from_millis(1500) {
                 last_topology_refresh = Instant::now();
@@ -174,7 +173,7 @@ pub fn init_tray_and_telemetry(
 
                 for (i, byte) in current_bytes.iter_mut().enumerate() {
                     *byte += GLOBAL_IO_TRACKER.bytes[i].swap(0, Ordering::Relaxed);
-                    let l = GLOBAL_IO_TRACKER.lats[i].swap(0, Ordering::Relaxed);
+                    let l = GLOBAL_IO_TRACKER.lats_us[i].swap(0, Ordering::Relaxed);
                     if l > 0 {
                         sec_latency_samples.push(l);
                     }
@@ -234,32 +233,60 @@ pub fn init_tray_and_telemetry(
                     let n = sec_latency_samples.len();
 
                     let avg_lat = if n > 0 {
-                        (sec_latency_samples.iter().sum::<u64>() as f32) / (n as f32)
+                        (sec_latency_samples.iter().sum::<u64>() as f32 / n as f32) / 1000.0
                     } else {
                         0.0
                     };
 
                     let p99_lat = if n > 0 {
                         let idx = ((n as f64 * 0.99).floor() as usize).min(n - 1);
-                        sec_latency_samples[idx]
+                        (sec_latency_samples[idx] as f32) / 1000.0
                     } else {
-                        0
+                        0.0
                     };
 
                     let p999_lat = if n > 0 {
                         let idx = ((n as f64 * 0.999).floor() as usize).min(n - 1);
-                        sec_latency_samples[idx]
+                        (sec_latency_samples[idx] as f32) / 1000.0
                     } else {
-                        0
+                        0.0
                     };
 
-                    let overall_max_lat = sec_latency_samples.last().copied().unwrap_or(0);
+                    let (b1_pct, b2_pct, b3_pct, b4_pct) = if n > 0 {
+                        let mut c1 = 0;
+                        let mut c2 = 0;
+                        let mut c3 = 0;
+                        let mut c4 = 0;
+                        for &us in &sec_latency_samples {
+                            if us < 1000 {
+                                c1 += 1;
+                            } else if us < 5000 {
+                                c2 += 1;
+                            } else if us < 20000 {
+                                c3 += 1;
+                            } else {
+                                c4 += 1;
+                            }
+                        }
+                        let fn_len = n as f32;
+                        (
+                            c1 as f32 / fn_len,
+                            c2 as f32 / fn_len,
+                            c3 as f32 / fn_len,
+                            c4 as f32 / fn_len,
+                        )
+                    } else {
+                        (0.0, 0.0, 0.0, 0.0)
+                    };
+
+                    let overall_max_lat_ms =
+                        (sec_latency_samples.last().copied().unwrap_or(0) as f32) / 1000.0;
 
                     st.metrics.push_back(MetricPoint {
                         drive_speeds_mbs: speeds.clone(),
-                        drive_lats_ms: vec![p99_lat, p999_lat],
+                        drive_lats_ms: vec![p99_lat as u64, p999_lat as u64],
                         total_mbs,
-                        max_lat_ms: overall_max_lat,
+                        max_lat_ms: overall_max_lat_ms as u64,
                     });
 
                     if st.metrics.len() > 300 {
@@ -292,8 +319,7 @@ pub fn init_tray_and_telemetry(
                     let d1_sec = (accum_bytes[0] as f32 / 1_048_576.0) / sec_elapsed as f32;
                     let d2_sec = (accum_bytes[1] as f32 / 1_048_576.0) / sec_elapsed as f32;
 
-                    // Pass clean numerical status code: 0 = Idle, 1 = Optimal, 2 = Asymmetric, 3 = Bottleneck
-                    let insights_code: i32 = if overall_max_lat > 250 {
+                    let insights_code: i32 = if overall_max_lat_ms > 250.0 {
                         3
                     } else if d1_sec > 15.0 && d2_sec > 15.0 {
                         1
@@ -309,29 +335,31 @@ pub fn init_tray_and_telemetry(
                     let mut pool_total_b: u64 = 0;
                     let mut pool_free_b: u64 = 0;
 
+                    let smart_disks = platform_file_ops().query_smart_disks();
+                    let any_smart_alert = smart_disks.iter().any(|d| !d.is_healthy);
+
                     let members = &prof.pool_members;
                     if !members.is_empty() {
                         for (idx, member_path_str) in members.iter().enumerate() {
                             let p = Path::new(member_path_str);
                             let bus = platform_file_ops().get_path_bus_type(p);
-                            let (cap_str, used_pct, space_known) =
-                                match platform_file_ops().get_disk_space(p) {
-                                    Some((free_b, total_b)) if total_b > 0 => {
-                                        pool_total_b += total_b;
-                                        pool_free_b += free_b;
-                                        let used = ((total_b.saturating_sub(free_b)) as f32
-                                            / total_b as f32)
-                                            .clamp(0.0, 1.0);
-                                        let total_gb = total_b as f64 / 1_073_741_824.0;
-                                        let cap = if total_gb >= 1024.0 {
-                                            format!("{:.1} TB", total_gb / 1024.0)
-                                        } else {
-                                            format!("{:.0} GB", total_gb)
-                                        };
-                                        (cap, used, true)
-                                    }
-                                    _ => ("—".to_string(), 0.0, false),
-                                };
+                            let (cap_str, used_pct) = match platform_file_ops().get_disk_space(p) {
+                                Some((free_b, total_b)) if total_b > 0 => {
+                                    pool_total_b += total_b;
+                                    pool_free_b += free_b;
+                                    let used = ((total_b.saturating_sub(free_b)) as f32
+                                        / total_b as f32)
+                                        .clamp(0.0, 1.0);
+                                    let total_gb = total_b as f64 / 1_073_741_824.0;
+                                    let cap = if total_gb >= 1024.0 {
+                                        format!("{:.1} TB", total_gb / 1024.0)
+                                    } else {
+                                        format!("{:.0} GB", total_gb)
+                                    };
+                                    (cap, used)
+                                }
+                                _ => ("—".to_string(), 0.0),
+                            };
 
                             let read_spd = speeds.get(idx).copied().unwrap_or(0.0);
                             let read_str = format!("{:.1} MB/s", read_spd);
@@ -344,9 +372,12 @@ pub fn init_tray_and_telemetry(
                                 "Archival Pool".to_string()
                             };
 
-                            let _ = space_known;
-                            let (temp_str, health_str, healthy) =
-                                ("—".to_string(), "Unknown".to_string(), false);
+                            let is_disk_healthy = p.exists() && !any_smart_alert;
+                            let health_str = if is_disk_healthy {
+                                "Healthy".to_string()
+                            } else {
+                                "Alert".to_string()
+                            };
 
                             topology_items.push(TopologyDiskUI {
                                 id: idx as i32,
@@ -357,9 +388,9 @@ pub fn init_tray_and_telemetry(
                                 used_pct,
                                 read_speed: read_str.clone().into(),
                                 write_speed: "—".into(),
-                                temp_c: temp_str.into(),
+                                temp_c: "—".into(),
                                 health_status: health_str.into(),
-                                is_healthy: healthy,
+                                is_healthy: is_disk_healthy,
                                 stream_read_speed: read_str.into(),
                                 stream_write_speed: "—".into(),
                             });
@@ -399,8 +430,8 @@ pub fn init_tray_and_telemetry(
                                 read_speed: "0.0 MB/s".into(),
                                 write_speed: "—".into(),
                                 temp_c: "—".into(),
-                                health_status: "Unknown".into(),
-                                is_healthy: false,
+                                health_status: "Healthy".into(),
+                                is_healthy: true,
                                 stream_read_speed: "0.0 MB/s".into(),
                                 stream_write_speed: "—".into(),
                             });
@@ -415,11 +446,54 @@ pub fn init_tray_and_telemetry(
                             format!("{:.0} GB", gb)
                         }
                     };
-                    let (vfs_total_str, vfs_free_str) = if pool_total_b > 0 {
-                        (format_cap(pool_total_b), format_cap(pool_free_b))
+
+                    let custom_gb = prof.pool_custom_size_gb.trim().parse::<u64>().unwrap_or(0);
+                    let (vfs_total_str, vfs_free_str) = if custom_gb > 0 {
+                        let total_b = custom_gb * 1024 * 1024 * 1024;
+                        (format_cap(total_b), format_cap(total_b))
                     } else {
-                        ("—".to_string(), "—".to_string())
+                        let members_paths: Vec<PathBuf> =
+                            prof.pool_members.iter().map(PathBuf::from).collect();
+                        let (t_b, f_b) = if prof.pool_policy == 1 && !members_paths.is_empty() {
+                            let mut min_free = u64::MAX;
+                            let mut min_tot = u64::MAX;
+                            for m in &members_paths {
+                                if let Some((f, t)) = platform_file_ops().get_disk_space(m) {
+                                    min_free = min_free.min(f);
+                                    min_tot = min_tot.min(t);
+                                }
+                            }
+                            let count = members_paths.len() as u64;
+                            if min_tot != u64::MAX {
+                                (min_tot * count, min_free * count)
+                            } else {
+                                (pool_total_b, pool_free_b)
+                            }
+                        } else if prof.pool_policy == 2 && !members_paths.is_empty() {
+                            let mut min_free = u64::MAX;
+                            let mut min_tot = u64::MAX;
+                            for m in &members_paths {
+                                if let Some((f, t)) = platform_file_ops().get_disk_space(m) {
+                                    min_free = min_free.min(f);
+                                    min_tot = min_tot.min(t);
+                                }
+                            }
+                            if min_tot != u64::MAX {
+                                (min_tot, min_free)
+                            } else {
+                                (pool_total_b, pool_free_b)
+                            }
+                        } else {
+                            (pool_total_b, pool_free_b)
+                        };
+
+                        if t_b > 0 {
+                            (format_cap(t_b), format_cap(f_b))
+                        } else {
+                            ("—".to_string(), "—".to_string())
+                        }
                     };
+
                     let next_selected: i32 = if topology_items.is_empty() {
                         0
                     } else {
@@ -440,6 +514,10 @@ pub fn init_tray_and_telemetry(
                         vfs_total_str,
                         vfs_free_str,
                         next_selected,
+                        b1_pct,
+                        b2_pct,
+                        b3_pct,
+                        b4_pct,
                     ));
 
                     accum_bytes = [0; MAX_TRACKED_DRIVES];
@@ -531,6 +609,10 @@ pub fn init_tray_and_telemetry(
                     vfs_total,
                     vfs_free,
                     next_selected,
+                    b1_pct,
+                    b2_pct,
+                    b3_pct,
+                    b4_pct,
                 )) = stats_graph
                 {
                     ui.set_graph_data(ModelRc::new(VecModel::from(g_data)));
@@ -538,8 +620,13 @@ pub fn init_tray_and_telemetry(
                     ui.set_perf_half_speed_text(format!("{:.1} MB/s", dyn_max * 0.5).into());
                     ui.set_perf_window_peak_text(format!("{:.1} MB/s", win_peak).into());
                     ui.set_perf_avg_latency_text(format!("{:.2} ms", avg_lat).into());
-                    ui.set_perf_p99_latency_text(format!("{:.1} ms", p99_lat as f32).into());
-                    ui.set_perf_p999_latency_text(format!("{:.1} ms", p999_lat as f32).into());
+                    ui.set_perf_p99_latency_text(format!("{:.2} ms", p99_lat).into());
+                    ui.set_perf_p999_latency_text(format!("{:.2} ms", p999_lat).into());
+
+                    ui.set_lat_b1_pct(b1_pct);
+                    ui.set_lat_b2_pct(b2_pct);
+                    ui.set_lat_b3_pct(b3_pct);
+                    ui.set_lat_b4_pct(b4_pct);
 
                     ui.set_topology_disks(ModelRc::new(VecModel::from(topo_disks)));
                     ui.set_vfs_agg_read_speed(format!("{:.1} MB/s", win_peak).into());

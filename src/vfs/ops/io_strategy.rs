@@ -8,6 +8,7 @@ use std::os::windows::fs::{FileExt, OpenOptionsExt};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 use walkdir::WalkDir;
 use winfsp::FspError;
 
@@ -20,9 +21,6 @@ fn set_sparse_file_if_ssd(path: &Path) {
 impl SymStripePoolFs {
     // ==================== WRITE STRATEGIES ====================
 
-    /// Fast-Path Direct Write:
-    /// Writes synchronously to the primary fast tier (Drive 0 / NVMe), acknowledging the write
-    /// immediately to the OS, then dispatches background active replication to secondary/HDD mirrors.
     pub(crate) fn write_direct(
         &self,
         node: &FileNode,
@@ -33,7 +31,6 @@ impl SymStripePoolFs {
         let p_primary = self.members[primary_drive_idx].join(node.rel_path());
         let old_len = fs::metadata(&p_primary).map(|m| m.len()).unwrap_or(0);
 
-        // 1. FAST-PATH: Synchronous write to the primary fast drive
         {
             let _spindle_guard = self.spindle_throttles[primary_drive_idx].acquire();
             if let Some(parent) = p_primary.parent() {
@@ -49,11 +46,16 @@ impl SymStripePoolFs {
                 .open(&p_primary)
                 .map_err(|_| FspError::NTSTATUS(STATUS_IO_DEVICE_ERROR))?;
 
+            let t0 = Instant::now();
             file.seek_write(buffer, write_offset)
                 .map_err(|_| FspError::NTSTATUS(STATUS_IO_DEVICE_ERROR))?;
+            let lat_us = t0.elapsed().as_micros() as u64;
 
             if let Some(counter) = self.io_bytes.get(primary_drive_idx) {
                 counter.fetch_add(buffer.len() as u64, Ordering::Relaxed);
+            }
+            if let Some(lat_counter) = self.io_max_latency_ms.get(primary_drive_idx) {
+                lat_counter.fetch_max(lat_us, Ordering::Relaxed);
             }
         }
 
@@ -65,7 +67,6 @@ impl SymStripePoolFs {
             self.sub_used_bytes((-diff) as u64);
         }
 
-        // 2. ACTIVE ASYNC REPLICATION: Non-blocking replication to secondary/HDD mirrors via dedicated worker
         if node.present_on.len() > 1 {
             let replica_members = node.present_on[1..].to_vec();
             self.replication_worker.enqueue(ReplicationTask {
@@ -91,8 +92,14 @@ impl SymStripePoolFs {
         let mut remaining_buf = buffer;
 
         for slice in slices {
+            let t0 = Instant::now();
             let part_arc =
                 self.fetch_cached_part(node, slice.part_index, slice.target_drive_idx, false)?;
+            let lat_us = t0.elapsed().as_micros() as u64;
+            if let Some(lat_counter) = self.io_max_latency_ms.get(slice.target_drive_idx) {
+                lat_counter.fetch_max(lat_us, Ordering::Relaxed);
+            }
+
             let len = slice.length.min(remaining_buf.len());
             let (src_slice, rest) = remaining_buf.split_at(len);
             remaining_buf = rest;
@@ -176,12 +183,17 @@ impl SymStripePoolFs {
             .get_or_open_direct_file(node, target_drive)
             .ok_or(FspError::NTSTATUS(STATUS_IO_DEVICE_ERROR))?;
 
+        let t0 = Instant::now();
         let actual_read = file
             .seek_read(target_slice, offset)
             .map_err(|_| FspError::NTSTATUS(STATUS_IO_DEVICE_ERROR))?;
+        let lat_us = t0.elapsed().as_micros() as u64;
 
         if let Some(counter) = self.io_bytes.get(target_drive) {
             counter.fetch_add(actual_read as u64, Ordering::Relaxed);
+        }
+        if let Some(lat_counter) = self.io_max_latency_ms.get(target_drive) {
+            lat_counter.fetch_max(lat_us, Ordering::Relaxed);
         }
         Ok(actual_read as u32)
     }
@@ -199,8 +211,15 @@ impl SymStripePoolFs {
 
         for (i, slice) in slices.iter().enumerate() {
             let is_last = i + 1 == slices.len();
+            let t0 = Instant::now();
             let part_arc =
                 self.fetch_cached_part(node, slice.part_index, slice.target_drive_idx, is_last)?;
+            let lat_us = t0.elapsed().as_micros() as u64;
+
+            if let Some(lat_counter) = self.io_max_latency_ms.get(slice.target_drive_idx) {
+                lat_counter.fetch_max(lat_us, Ordering::Relaxed);
+            }
+
             let len = slice.length.min(remaining_dest.len());
             let (dest, rest) = remaining_dest.split_at_mut(len);
             remaining_dest = rest;

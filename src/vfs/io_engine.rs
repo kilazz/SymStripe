@@ -7,15 +7,12 @@ use crate::win32::{
     GetLastError, GetProcAddress, GetQueuedCompletionStatus, Handle, INVALID_HANDLE_VALUE,
     LoadLibraryW, OPEN_EXISTING, OVERLAPPED, ReadFile, to_wide_null,
 };
-use parking_lot::RwLock;
+use parking_lot::{Condvar, Mutex, RwLock};
 use std::ffi::c_void;
 use std::ptr;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-
-// ============================================================================
-// Windows 11 IoRing Raw FFI Definitions (Available on Windows 11 Build 22000+)
-// ============================================================================
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 #[allow(clippy::upper_case_acronyms)]
 type HIORING = *mut c_void;
@@ -147,18 +144,18 @@ impl IoRingApi {
     }
 }
 
-// ============================================================================
-// Unified Asynchronous Prefetch Engine (Windows 11 IoRing + IOCP Fallback)
-// ============================================================================
+pub struct IoRingContext {
+    ring: SafeRingHandle,
+    api: Arc<IoRingApi>,
+    pub in_flight: AtomicUsize,
+    pub lock: Mutex<()>,
+    pub cond: Condvar,
+    pub stop: AtomicBool,
+}
 
 enum EngineBackend {
-    IoRing {
-        ring: SafeRingHandle,
-        api: Arc<IoRingApi>,
-    },
-    Iocp {
-        port: SafePortHandle,
-    },
+    IoRing(Arc<IoRingContext>),
+    Iocp { port: SafePortHandle },
 }
 
 unsafe impl Send for EngineBackend {}
@@ -190,15 +187,18 @@ impl AsyncIoEngine {
             let hr = unsafe { (api.create_io_ring)(1, flags, 128, 128, &mut ring) };
             if hr == 0 && !ring.is_null() {
                 return Arc::new(Self {
-                    backend: EngineBackend::IoRing {
+                    backend: EngineBackend::IoRing(Arc::new(IoRingContext {
                         ring: SafeRingHandle(ring),
                         api: Arc::new(api),
-                    },
+                        in_flight: AtomicUsize::new(0),
+                        lock: Mutex::new(()),
+                        cond: Condvar::new(),
+                        stop: AtomicBool::new(false),
+                    })),
                 });
             }
         }
 
-        // IOCP Fallback for Windows 10
         let port = unsafe { CreateIoCompletionPort(INVALID_HANDLE_VALUE, ptr::null_mut(), 0, 0) };
         Arc::new(Self {
             backend: EngineBackend::Iocp {
@@ -209,18 +209,17 @@ impl AsyncIoEngine {
 
     pub fn backend_name(&self) -> &'static str {
         match &self.backend {
-            EngineBackend::IoRing { .. } => "Windows 11 IoRing (Zero-Syscall Batching)",
+            EngineBackend::IoRing(_) => "Windows 11 IoRing (Zero-Syscall Batching)",
             EngineBackend::Iocp { .. } => "Windows IOCP (Completion Ports)",
         }
     }
 
     pub fn start_workers(self: &Arc<Self>, num_workers: usize) {
         match &self.backend {
-            EngineBackend::IoRing { ring, api } => {
-                let ring_handle = *ring;
-                let api_ref = api.clone();
+            EngineBackend::IoRing(ctx) => {
+                let ctx_clone = ctx.clone();
                 std::thread::spawn(move || {
-                    Self::ioring_worker_loop(ring_handle, api_ref);
+                    Self::ioring_worker_loop(ctx_clone);
                 });
             }
             EngineBackend::Iocp { port } => {
@@ -234,27 +233,46 @@ impl AsyncIoEngine {
         }
     }
 
-    fn ioring_worker_loop(ring_handle: SafeRingHandle, api: Arc<IoRingApi>) {
-        let ring = ring_handle.0;
-        loop {
+    fn ioring_worker_loop(ctx: Arc<IoRingContext>) {
+        let ring = ctx.ring.0;
+        let api = &ctx.api;
+
+        while !ctx.stop.load(Ordering::Relaxed) {
+            {
+                let mut guard = ctx.lock.lock();
+                while ctx.in_flight.load(Ordering::Acquire) == 0
+                    && !ctx.stop.load(Ordering::Relaxed)
+                {
+                    ctx.cond.wait_for(&mut guard, Duration::from_millis(50));
+                }
+            }
+
+            if ctx.stop.load(Ordering::Relaxed) {
+                break;
+            }
+
             let mut submitted = 0;
-            unsafe { (api.submit_io_ring)(ring, 1, 100, &mut submitted) };
+            let res = unsafe { (api.submit_io_ring)(ring, 1, 50, &mut submitted) };
+            if res < 0 && submitted == 0 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
 
             let mut cqe: IORING_CQE = unsafe { std::mem::zeroed() };
             while unsafe { (api.pop_completion)(ring, &mut cqe) } == 0 {
+                ctx.in_flight.fetch_sub(1, Ordering::Release);
                 if cqe.user_data == 0 {
                     continue;
                 }
-                let mut ctx = unsafe { Box::from_raw(cqe.user_data as *mut TaskContext) };
-                unsafe { CloseHandle(ctx.file_handle) };
+                let mut task_ctx = unsafe { Box::from_raw(cqe.user_data as *mut TaskContext) };
+                unsafe { CloseHandle(task_ctx.file_handle) };
 
                 if cqe.result_code < 0 {
-                    Self::cleanup_failed_task(&mut ctx);
+                    Self::cleanup_failed_task(&mut task_ctx);
                     continue;
                 }
 
-                ctx.buffer.truncate(cqe.information);
-                Self::complete_task_part(ctx);
+                task_ctx.buffer.truncate(cqe.information);
+                Self::complete_task_part(task_ctx);
             }
         }
     }
@@ -423,7 +441,7 @@ impl AsyncIoEngine {
         });
 
         match &self.backend {
-            EngineBackend::IoRing { ring, api } => {
+            EngineBackend::IoRing(ioring_ctx) => {
                 let file_ref = IORING_HANDLE_REF {
                     handle_type: 0,
                     handle: file_handle,
@@ -433,10 +451,24 @@ impl AsyncIoEngine {
                     buffer: ctx.buffer.as_mut_ptr() as *mut c_void,
                 };
                 let user_data = Box::into_raw(ctx) as usize;
+
+                let _guard = ioring_ctx.lock.lock();
                 let hr = unsafe {
-                    (api.build_read_file)(ring.0, file_ref, data_ref, size as u32, 0, user_data, 0)
+                    (ioring_ctx.api.build_read_file)(
+                        ioring_ctx.ring.0,
+                        file_ref,
+                        data_ref,
+                        size as u32,
+                        0,
+                        user_data,
+                        0,
+                    )
                 };
-                if hr < 0 {
+
+                if hr >= 0 {
+                    ioring_ctx.in_flight.fetch_add(1, Ordering::Release);
+                    ioring_ctx.cond.notify_one();
+                } else {
                     let mut raw_ctx = unsafe { Box::from_raw(user_data as *mut TaskContext) };
                     unsafe { CloseHandle(file_handle) };
                     Self::cleanup_failed_task(&mut raw_ctx);
@@ -470,8 +502,10 @@ impl AsyncIoEngine {
 
 impl Drop for AsyncIoEngine {
     fn drop(&mut self) {
-        if let EngineBackend::IoRing { ring, api } = &self.backend {
-            unsafe { (api.close_io_ring)(ring.0) };
+        if let EngineBackend::IoRing(ctx) = &self.backend {
+            ctx.stop.store(true, Ordering::Relaxed);
+            ctx.cond.notify_all();
+            unsafe { (ctx.api.close_io_ring)(ctx.ring.0) };
         }
     }
 }

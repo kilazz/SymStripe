@@ -519,3 +519,112 @@ msgstr "Отмонтировать виртуальный пул"
 
 msgid "SymStripe Parallel Storage Accelerator"
 msgstr "SymStripe Parallel Storage Accelerator"
+
+# Benchmark & Logging Localizations
+msgid "AI diagnostic report copied to clipboard."
+msgstr "AI-отчет диагностики скопирован в буфер обмена."
+
+msgid "Standby list and system file cache purged successfully."
+msgstr "Список Standby и файловый кэш ОС успешно очищены."
+
+msgid "Standby cache purged."
+msgstr "Кэш Standby очищен."
+
+msgid "Failed to purge standby cache: {err}"
+msgstr "Ошибка очистки Standby кэша: {err}"
+
+msgid "Starting parallel storage benchmark across {drives} drive(s) [{mode}]..."
+msgstr "Запуск параллельного бенчмарка хранилища на {drives} диск(ах) [{mode}]..."
+
+msgid "Profiling host RAM bandwidth and Direct I/O latency..."
+msgstr "Замер пропускной способности RAM и задержек Direct I/O..."
+
+msgid "--- STORAGE BUS & BUFFER TELEMETRY ---"
+msgstr "--- ТЕЛЕМЕТРИЯ ШИНЫ ХРАНИЛИЩА И БУФЕРОВ ---"
+
+msgid "Host RAM Bandwidth: {gb} GB/s"
+msgstr "Пропускная способность RAM: {gb} ГБ/с"
+
+msgid "Cold Physical Read ({bus}): {mb} MB/s"
+msgstr "Холодное физическое чтение ({bus}): {mb} МБ/с"
+
+msgid "Warm Cached Read ({bus}): {mb} MB/s"
+msgstr "Горячее кэшированное чтение ({bus}): {mb} МБ/с"
+
+msgid "--- PARALLEL ARRAY READ PERFORMANCE ---"
+msgstr "--- СКОРОСТЬ ПАРАЛЛЕЛЬНОГО ЧТЕНИЯ МАССИВА ---"
+
+msgid "Single Drive Read: {mb} MB/s"
+msgstr "Чтение с одного диска: {mb} МБ/с"
+
+msgid "Drive {drive} Speed: {mb} MB/s"
+msgstr "Скорость диска {drive}: {mb} МБ/с"
+
+msgid "Parallel Multi-Drive Read ({drives} drives): {mb} MB/s"
+msgstr "Параллельное чтение ({drives} дисков): {mb} МБ/с"
+
+msgid "Measured Acceleration Boost: {boost}%"
+msgstr "Измеренный прирост ускорения: {boost}%"
+
+msgid "--- ASSET STREAMING SIMULATION (RANDOM I/O) ---"
+msgstr "--- СИМУЛЯЦИЯ СТРИМИНГА АССЕТОВ (СЛУЧАЙНОЕ I/O) ---"
+
+msgid "Streaming IOPS: {iops} ops/s"
+msgstr "IOPS стриминга: {iops} опер/с"
+
+msgid "Streaming Throughput: {mb} MB/s"
+msgstr "Пропускная способность стриминга: {mb} МБ/с"
+
+msgid "Average Latency: {lat} ms"
+msgstr "Средняя задержка: {lat} мс"
+
+msgid "Streaming Stalls (>250ms): {stalls}"
+msgstr "Задержки стриминга (>250мс): {stalls}"
+
+msgid "--- VFS ACCELERATION LAYER BENCHMARK ---"
+msgstr "--- БЕНЧМАРК УСКОРЕНИЯ СЛОЯ VFS ---"
+
+msgid "Profiling VFS RAM Cache & Async IoEngine..."
+msgstr "Профилирование RAM-кэша VFS и движка асинхронного I/O..."
+
+msgid "VFS Sequential Read: {mb} MB/s"
+msgstr "Последовательное чтение VFS: {mb} МБ/с"
+
+msgid "VFS Streaming IOPS: {iops} ops/s"
+msgstr "Streaming IOPS VFS: {iops} опер/с"
+
+msgid "VFS Streaming Throughput: {mb} MB/s"
+msgstr "Пропускная способность стриминга VFS: {mb} МБ/с"
+
+msgid "VFS Average Latency: {lat} ms"
+msgstr "Средняя задержка VFS: {lat} мс"
+
+msgid "VFS Streaming Stalls: {stalls}"
+msgstr "Задержки стриминга VFS: {stalls}"
+
+msgid "VFS Software Acceleration Boost: {boost}%"
+msgstr "Программный прирост ускорения VFS: {boost}%"
+
+msgid "Benchmark completed."
+msgstr "Бенчмарк успешно завершён."
+
+msgid "Benchmark failed: {err}"
+msgstr "Ошибка выполнения бенчмарка: {err}"
+
+msgid "--- PHYSICAL DISK & S.M.A.R.T. STATUS ---"
+msgstr "--- ФИЗИЧЕСКИЕ ДИСКИ И СТАТУС S.M.A.R.T. ---"
+
+msgid "Querying hardware S.M.A.R.T. status..."
+msgstr "Опрос аппаратного состояния S.M.A.R.T...."
+
+msgid "⚠️ S.M.A.R.T. Alert detected on one or more drives!"
+msgstr "⚠️ Предупреждение S.M.A.R.T. на одном или нескольких дисках!"
+
+msgid "✅ All queried physical drives report Healthy S.M.A.R.T. status."
+msgstr "✅ Все опрошенные физические диски исправны (Healthy S.M.A.R.T.)."
+
+msgid "--- DIRECTSTORAGE BYPASSIO STATUS ---"
+msgstr "--- СТАТУС DIRECTSTORAGE BYPASSIO ---"
+
+msgid "Diagnostics scan complete."
+msgstr "Диагностическое сканирование завершено."

@@ -13,6 +13,11 @@ export component PerformanceGraph inherits Rectangle {
     in property <string> p999_latency_text: "18.5 ms";
     in property <bool> is_ru: false;
 
+    in property <float> lat_b1_pct: 0.0;
+    in property <float> lat_b2_pct: 0.0;
+    in property <float> lat_b3_pct: 0.0;
+    in property <float> lat_b4_pct: 0.0;
+
     in property <float> cache_efficiency_pct: 0.91;
     in property <string> cache_efficiency_text: "91%";
     in property <bool> is_directstorage_ready: true;
@@ -203,38 +208,38 @@ export component PerformanceGraph inherits Rectangle {
                             }
 
                             Rectangle {
-                                x: parent.width * 0.15;
-                                width: 26px;
-                                y: parent.height * 0.72;
-                                height: max(4px, parent.height * 0.28);
+                                x: parent.width * 0.12;
+                                width: 28px;
+                                height: max(3px, parent.height * root.lat_b1_pct);
+                                y: parent.height - self.height;
                                 background: #22d3ee;
                                 border-radius: 2px;
                             }
 
                             Rectangle {
-                                x: parent.width * 0.35;
-                                width: 32px;
-                                y: parent.height * 0.48;
-                                height: max(4px, parent.height * 0.52);
+                                x: parent.width * 0.36;
+                                width: 28px;
+                                height: max(3px, parent.height * root.lat_b2_pct);
+                                y: parent.height - self.height;
                                 background: #3b82f6;
                                 border-radius: 2px;
                             }
 
                             Rectangle {
-                                x: parent.width * 0.56;
-                                width: 14px;
-                                y: parent.height * 0.08;
-                                height: max(4px, parent.height * 0.92);
-                                background: Theme.primary;
+                                x: parent.width * 0.60;
+                                width: 28px;
+                                height: max(3px, parent.height * root.lat_b3_pct);
+                                y: parent.height - self.height;
+                                background: Theme.accent-amber;
                                 border-radius: 2px;
                             }
 
                             Rectangle {
-                                x: parent.width * 0.72;
-                                width: 22px;
-                                y: parent.height * 0.82;
-                                height: max(4px, parent.height * 0.18);
-                                background: #6366f1;
+                                x: parent.width * 0.84;
+                                width: 28px;
+                                height: max(3px, parent.height * root.lat_b4_pct);
+                                y: parent.height - self.height;
+                                background: Theme.primary;
                                 border-radius: 2px;
                             }
                         }

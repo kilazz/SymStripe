@@ -108,6 +108,10 @@ export component AppWindow inherits Window {
     in-out property <string> perf_avg_latency_text: "0.15 ms";
     in-out property <string> perf_p99_latency_text: "0.8 ms";
     in-out property <string> perf_p999_latency_text: "18.5 ms";
+    in-out property <float> lat_b1_pct: 0.0;
+    in-out property <float> lat_b2_pct: 0.0;
+    in-out property <float> lat_b3_pct: 0.0;
+    in-out property <float> lat_b4_pct: 0.0;
     in-out property <float> cache_efficiency_pct: 0.91;
     in-out property <string> cache_efficiency_text: "91%";
     in-out property <bool> is_directstorage_ready: true;
@@ -181,7 +185,7 @@ export component AppWindow inherits Window {
         padding-left: 10px;
         padding-right: 10px;
         padding-bottom: 10px;
-        padding-top: 12px; // Positioned lower from the window frame controls
+        padding-top: 12px;
         spacing: 8px;
 
         TopHeader {
@@ -306,6 +310,10 @@ export component AppWindow inherits Window {
                     perf_avg_latency_text: root.perf_avg_latency_text;
                     perf_p99_latency_text: root.perf_p99_latency_text;
                     perf_p999_latency_text: root.perf_p999_latency_text;
+                    lat_b1_pct: root.lat_b1_pct;
+                    lat_b2_pct: root.lat_b2_pct;
+                    lat_b3_pct: root.lat_b3_pct;
+                    lat_b4_pct: root.lat_b4_pct;
                     cache_efficiency_pct: root.cache_efficiency_pct;
                     cache_efficiency_text: root.cache_efficiency_text;
                     is_directstorage_ready: root.is_directstorage_ready;

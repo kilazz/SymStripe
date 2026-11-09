@@ -65,20 +65,25 @@ pub fn measure_host_memory_bandwidth() -> f64 {
     let src = vec![0xABu8; size];
     let mut dst = vec![0x00u8; size];
 
-    let start = Instant::now();
+    dst[0] = 1;
+    dst[size - 1] = 1;
+
     let num_threads = rayon::current_num_threads().max(1);
     let chunk_size = size / num_threads;
 
-    dst.par_chunks_mut(chunk_size.max(4096))
-        .enumerate()
-        .for_each(|(i, chunk)| {
-            let offset = i * chunk_size;
-            let len = chunk.len().min(src.len().saturating_sub(offset));
-            chunk[..len].copy_from_slice(&src[offset..offset + len]);
-        });
+    let start = Instant::now();
+    for _ in 0..3 {
+        dst.par_chunks_mut(chunk_size.max(4096))
+            .enumerate()
+            .for_each(|(i, chunk)| {
+                let offset = i * chunk_size;
+                let len = chunk.len().min(src.len().saturating_sub(offset));
+                chunk[..len].copy_from_slice(&src[offset..offset + len]);
+            });
+    }
 
     let elapsed = start.elapsed().as_secs_f64();
-    (size as f64 / 1_073_741_824.0) / elapsed.max(0.0001)
+    ((size * 3) as f64 / 1_073_741_824.0) / elapsed.max(0.0001)
 }
 
 pub fn measure_disk_cold_vs_warm_io(dir: &Path) -> (f64, f64) {
@@ -259,9 +264,9 @@ fn run_timed_read_loop(
                 context: format!("Read error at offset {} for {:?}", offset, path),
                 source: e,
             })?;
-        let lat = t_read.elapsed().as_millis() as u64;
+        let lat_us = t_read.elapsed().as_micros() as u64;
 
-        crate::telemetry::report_benchmark_io(drive_idx, aligned_chunk, lat);
+        crate::telemetry::report_benchmark_io(drive_idx, aligned_chunk, lat_us);
 
         total_bytes += aligned_chunk;
         offset += aligned_chunk as u64;
@@ -278,7 +283,6 @@ pub fn run_benchmark_test(src_dir: &Path, targets: &[PathBuf]) -> Result<Benchma
         });
     }
 
-    // Automatically purge Windows Standby List and cache working set for true cold physical numbers
     let _ = platform_file_ops().purge_standby_list_and_file_cache();
 
     let bus_label = platform_file_ops().get_path_bus_type(src_dir);
