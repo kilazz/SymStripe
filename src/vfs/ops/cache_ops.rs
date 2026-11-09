@@ -224,8 +224,8 @@ impl SymStripePoolFs {
                 }
             }
         }
+        self.meta_db.flush_sync();
     }
-
     pub(crate) fn fetch_cached_part(
         &self,
         node: &Arc<super::super::node::FileNode>,

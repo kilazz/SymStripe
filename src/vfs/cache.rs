@@ -1,10 +1,10 @@
 use super::node::{PartKey, VfsCodec};
+use crossbeam_queue::ArrayQueue;
 use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::ptr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// In-memory representation of an individual file stripe chunk.
 pub struct CachedPart {
@@ -283,49 +283,35 @@ impl ShardedGlobalStripeCache {
 }
 
 // ============================================================================
-// Lock-Free Treiber Stack BufferPool (Zero Mutex Contention on I/O Buffers)
+// Lock-Free ABA-Proof MPMC BufferPool (Dmitry Vyukov Sequence ArrayQueue)
 // ============================================================================
 
-struct PoolNode {
-    buf: Vec<u8>,
-    next: *mut PoolNode,
-}
-
+/// High-throughput lock-free buffer pool immune to the ABA problem.
+/// Bounded capacities prevent runaway memory allocation during extreme I/O spikes.
 pub struct BufferPool {
-    heads: [AtomicPtr<PoolNode>; 3],
+    pools: [ArrayQueue<Vec<u8>>; 3],
     sizes: [usize; 3],
 }
 
 impl BufferPool {
     pub fn new() -> Self {
         Self {
-            heads: [
-                AtomicPtr::new(ptr::null_mut()),
-                AtomicPtr::new(ptr::null_mut()),
-                AtomicPtr::new(ptr::null_mut()),
+            pools: [
+                ArrayQueue::new(64), // 4 MB tier: max 64 cached buffers (256 MB)
+                ArrayQueue::new(16), // 16 MB tier: max 16 cached buffers (256 MB)
+                ArrayQueue::new(8),  // 64 MB tier: max 8 cached buffers (512 MB)
             ],
             sizes: [4 * 1024 * 1024, 16 * 1024 * 1024, 64 * 1024 * 1024],
         }
     }
 
+    /// Acquires a zero-initialized buffer from the pool or allocates a new one if empty.
     pub fn acquire(&self, size: usize) -> Vec<u8> {
         for (i, &pool_size) in self.sizes.iter().enumerate() {
             if size <= pool_size {
-                let head_ptr = &self.heads[i];
-                loop {
-                    let old_head = head_ptr.load(Ordering::Acquire);
-                    if old_head.is_null() {
-                        break;
-                    }
-                    let next = unsafe { (*old_head).next };
-                    if head_ptr
-                        .compare_exchange_weak(old_head, next, Ordering::Release, Ordering::Relaxed)
-                        .is_ok()
-                    {
-                        let mut node = unsafe { Box::from_raw(old_head) };
-                        node.buf.resize(size, 0);
-                        return node.buf;
-                    }
+                if let Some(mut buf) = self.pools[i].pop() {
+                    buf.resize(size, 0);
+                    return buf;
                 }
                 return vec![0u8; size];
             }
@@ -333,42 +319,22 @@ impl BufferPool {
         vec![0u8; size]
     }
 
+    /// Releases a buffer back into the pool. If the pool queue is full, the buffer
+    /// is dropped immediately, returning memory to the mimalloc allocator.
     pub fn release(&self, mut buf: Vec<u8>) {
         let cap = buf.capacity();
         for (i, &pool_size) in self.sizes.iter().enumerate() {
             if cap >= pool_size && cap <= pool_size * 2 {
                 buf.clear();
-                let node = Box::into_raw(Box::new(PoolNode {
-                    buf,
-                    next: ptr::null_mut(),
-                }));
-                let head_ptr = &self.heads[i];
-                loop {
-                    let old_head = head_ptr.load(Ordering::Relaxed);
-                    unsafe {
-                        (*node).next = old_head;
-                    }
-                    if head_ptr
-                        .compare_exchange_weak(old_head, node, Ordering::Release, Ordering::Relaxed)
-                        .is_ok()
-                    {
-                        return;
-                    }
-                }
+                let _ = self.pools[i].push(buf);
+                return;
             }
         }
     }
 }
 
-impl Drop for BufferPool {
-    fn drop(&mut self) {
-        for head_ptr in &mut self.heads {
-            let mut curr = head_ptr.load(Ordering::Relaxed);
-            while !curr.is_null() {
-                let next = unsafe { (*curr).next };
-                let _ = unsafe { Box::from_raw(curr) };
-                curr = next;
-            }
-        }
+impl Default for BufferPool {
+    fn default() -> Self {
+        Self::new()
     }
 }

@@ -90,6 +90,7 @@ impl Drop for VfsPoolSession {
         // Drain and wait for all in-flight asynchronous replication writes to complete
         self.fs_ref.replication_worker.stop();
         self.fs_ref.flush_all_dirty_nodes();
+        self.fs_ref.meta_db.flush_sync();
         notify_shell_drive_change(&self.mount_point, false);
     }
 }

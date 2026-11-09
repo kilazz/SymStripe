@@ -525,6 +525,7 @@ impl FileSystemContext for SymStripePoolFs {
                 }
             }
         }
+        self.meta_db.flush_sync();
         Ok(())
     }
 
