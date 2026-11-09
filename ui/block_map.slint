@@ -64,7 +64,6 @@ export component BlockMap inherits Rectangle {
             padding: Theme.space-lg;
             spacing: Theme.space-md;
 
-            // Legend Bar + density control (ComboBox was imported but never rendered)
             HorizontalLayout {
                 height: Theme.control-h;
                 spacing: Theme.space-lg;
@@ -77,7 +76,7 @@ export component BlockMap inherits Rectangle {
 
                     Text {
                         height: 16px;
-                        text: (@tr("Physical Topology (")) + root.blocks.length + (@tr(" chunks):"));
+                        text: @tr("Physical Topology ({} chunks):", root.blocks.length);
                         font-size: Theme.fs-md;
                         font-weight: 700;
                         color: Theme.accent-cyan;
@@ -102,7 +101,7 @@ export component BlockMap inherits Rectangle {
 
                     LegendBadge {
                         badge-color: Theme.accent-emerald;
-                        label: @tr("★ 2Q RAM Accelerated");
+                        label: @tr("RAM Accelerated");
                     }
                 }
 
@@ -163,7 +162,6 @@ export component BlockMap inherits Rectangle {
                 }
             }
 
-            // Interactive Canvas Matrix
             Rectangle {
                 background: Theme.canvas-deep;
                 border-radius: Theme.radius-md;
@@ -173,7 +171,7 @@ export component BlockMap inherits Rectangle {
                 clip: true;
 
                 if root.blocks.length == 0: EmptyState {
-                    title: @tr("💽 NO ACTIVE ALLOCATION CHUNKS");
+                    title: @tr("NO ALLOCATION CHUNKS");
                     subtitle: @tr("Mount a Virtual Storage Pool or analyze a game directory to view physical disk block topology.");
                 }
 
@@ -218,7 +216,6 @@ export component BlockMap inherits Rectangle {
                 }
             }
 
-            // Telemetry Inspector Card
             Rectangle {
                 min-height: 56px;
                 background: Theme.surface-card;
@@ -236,7 +233,7 @@ export component BlockMap inherits Rectangle {
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: (@tr("Chunk #")) + (root.selected_block_idx + 1) + ": " + root.blocks[root.selected_block_idx].file_name;
+                            text: @tr("Chunk #{}: {}", root.selected_block_idx + 1, root.blocks[root.selected_block_idx].file_name);
                             font-size: Theme.fs-md;
                             font-weight: 700;
                             color: Theme.accent-cyan;
@@ -244,7 +241,7 @@ export component BlockMap inherits Rectangle {
                         }
 
                         Text {
-                            text: (@tr("Physical Offset: ")) + root.blocks[root.selected_block_idx].offset_str;
+                            text: @tr("Physical Offset: {}", root.blocks[root.selected_block_idx].offset_str);
                             font-family: "Consolas";
                             font-size: Theme.fs-sm;
                             color: Theme.accent-emerald;
@@ -255,7 +252,7 @@ export component BlockMap inherits Rectangle {
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: (@tr("Allocation: ")) + root.blocks[root.selected_block_idx].drive_name;
+                            text: @tr("Allocation: {}", root.blocks[root.selected_block_idx].drive_name);
                             font-size: Theme.fs-md;
                             font-weight: 700;
                             color: root.blocks[root.selected_block_idx].color_drive;
@@ -263,7 +260,7 @@ export component BlockMap inherits Rectangle {
                         }
 
                         Text {
-                            text: (@tr("Block Size: ")) + root.blocks[root.selected_block_idx].size_str;
+                            text: @tr("Block Size: {}", root.blocks[root.selected_block_idx].size_str);
                             font-size: Theme.fs-sm;
                             color: Theme.text-muted;
                         }
@@ -273,7 +270,7 @@ export component BlockMap inherits Rectangle {
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: (@tr("Status: ")) + root.blocks[root.selected_block_idx].status_str;
+                            text: @tr("Status: {}", root.blocks[root.selected_block_idx].status_str);
                             font-size: Theme.fs-md;
                             font-weight: 700;
                             color: root.blocks[root.selected_block_idx].is_cached ? Theme.success : Theme.text-main;
@@ -281,7 +278,7 @@ export component BlockMap inherits Rectangle {
                         }
 
                         Text {
-                            text: root.blocks[root.selected_block_idx].is_cached ? (@tr("★ Hot in 2Q RAM Cache (Protected Am)")) : (@tr("Direct Disk Storage Layer"));
+                            text: root.blocks[root.selected_block_idx].is_cached ? @tr("Resident in RAM Cache") : @tr("Direct Storage Extent");
                             font-size: Theme.fs-sm;
                             color: Theme.text-dim;
                             overflow: elide;
@@ -292,7 +289,7 @@ export component BlockMap inherits Rectangle {
                 if root.selected_block_idx < 0 || root.selected_block_idx >= root.blocks.length: VerticalLayout {
                     alignment: center;
                     Text {
-                        text: @tr("Click any physical block above to inspect drive allocation, offset, and 2Q RAM residency.");
+                        text: @tr("Click any physical block above to inspect drive allocation, offset, and RAM residency.");
                         font-size: Theme.fs-md;
                         color: Theme.text-dim;
                         horizontal-alignment: center;

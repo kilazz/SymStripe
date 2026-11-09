@@ -49,7 +49,7 @@ export component TelemetryPanel inherits Rectangle {
                         padding-right: 5px;
                         alignment: center;
                         Text {
-                            text: "⚡ " + root.io_engine_name;
+                            text: root.io_engine_name;
                             font-size: Theme.fs-xs;
                             font-weight: 800;
                             color: Theme.accent-purple;
@@ -73,7 +73,7 @@ export component TelemetryPanel inherits Rectangle {
                         padding-right: Theme.space-sm;
                         alignment: center;
                         Text {
-                            text: root.is_io_active ? (@tr("● ACTIVE")) : (@tr("○ IDLE"));
+                            text: root.is_io_active ? @tr("ACTIVE") : @tr("IDLE");
                             font-size: Theme.fs-xs;
                             font-weight: 800;
                             color: root.is_io_active ? Theme.success : Theme.text-dim;
@@ -83,7 +83,7 @@ export component TelemetryPanel inherits Rectangle {
                 }
 
                 Text {
-                    text: (@tr("Total: ")) + root.total_io_text;
+                    text: @tr("Total: {}", root.total_io_text);
                     font-family: "Consolas";
                     font-size: Theme.fs-md;
                     font-weight: 700;
@@ -93,7 +93,6 @@ export component TelemetryPanel inherits Rectangle {
             }
         }
 
-        // Drive 1 Meter
         VerticalLayout {
             spacing: 2px;
             HorizontalLayout {
@@ -127,7 +126,6 @@ export component TelemetryPanel inherits Rectangle {
             }
         }
 
-        // Drive 2 Meter
         VerticalLayout {
             spacing: 2px;
             HorizontalLayout {
@@ -161,7 +159,6 @@ export component TelemetryPanel inherits Rectangle {
             }
         }
 
-        // RAM Cache Metrics
         HorizontalLayout {
             spacing: Theme.space-lg;
             alignment: start;

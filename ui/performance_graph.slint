@@ -2,7 +2,7 @@
 
 export component PerformanceGraph inherits Rectangle {
     in property <[GraphPoint]> data;
-    in property <string> insights_text: "⚪ Idle";
+    in property <string> insights_text: "Idle";
     in-out property <int> time_scale: 60;
 
     in property <string> peak_speed_text: "50.0 MB/s";
@@ -13,7 +13,6 @@ export component PerformanceGraph inherits Rectangle {
     in property <string> p999_latency_text: "18.5 ms";
     in property <bool> is_ru: false;
 
-    // Express Hardware Telemetry properties
     in property <float> cache_efficiency_pct: 0.91;
     in property <string> cache_efficiency_text: "91%";
     in property <bool> is_directstorage_ready: true;
@@ -29,7 +28,6 @@ export component PerformanceGraph inherits Rectangle {
         padding: Theme.space-lg;
         spacing: Theme.space-sm;
 
-        // Header Toolbar
         HorizontalLayout {
             alignment: space-between;
             Text {
@@ -62,19 +60,17 @@ export component PerformanceGraph inherits Rectangle {
                 }
 
                 CustomButton {
-                    text: @tr("📋 Copy AI Report");
+                    text: @tr("Copy AI Diagnostics");
                     primary-color: Theme.accent-emerald;
                     clicked => { root.copy_ai_report(); }
                 }
             }
         }
 
-        // ==================== MAIN CHARTS ROW ====================
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: Theme.space-lg;
 
-            // 1. Throughput Spline Chart
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: Theme.space-xs;
@@ -93,7 +89,6 @@ export component PerformanceGraph inherits Rectangle {
                     border-width: 1px;
                     border-color: Theme.canvas-border;
 
-                    // Grid Lines
                     VerticalLayout {
                         padding: Theme.space-md;
                         alignment: space-between;
@@ -101,7 +96,7 @@ export component PerformanceGraph inherits Rectangle {
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
-                                text: "▲ " + root.peak_speed_text;
+                                text: root.peak_speed_text;
                                 font-size: Theme.fs-xs;
                                 color: Theme.accent-cyan;
                             }
@@ -121,7 +116,7 @@ export component PerformanceGraph inherits Rectangle {
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
-                                text: "- " + root.half_speed_text;
+                                text: root.half_speed_text;
                                 font-size: Theme.fs-xs;
                                 color: Theme.text-muted;
                             }
@@ -147,7 +142,6 @@ export component PerformanceGraph inherits Rectangle {
                         }
                     }
 
-                    // Continuous Line Bars Container
                     HorizontalLayout {
                         padding-left: Theme.space-md;
                         padding-right: Theme.space-md;
@@ -157,7 +151,6 @@ export component PerformanceGraph inherits Rectangle {
                         for pt in root.data: Rectangle {
                             horizontal-stretch: 1;
 
-                            // Read Line (Cyan)
                             Rectangle {
                                 y: parent.height * (1.0 - pt.d1_val);
                                 height: max(1.5px, parent.height * pt.d1_val);
@@ -165,7 +158,6 @@ export component PerformanceGraph inherits Rectangle {
                                 opacity: 0.85;
                             }
 
-                            // Write Line (Amber)
                             Rectangle {
                                 y: parent.height * (1.0 - pt.d2_val);
                                 height: max(1.5px, parent.height * pt.d2_val);
@@ -177,7 +169,6 @@ export component PerformanceGraph inherits Rectangle {
                 }
             }
 
-            // 2. IOPS Latency Distribution (Histogram with p99.9 spike)
             VerticalLayout {
                 width: 240px;
                 spacing: Theme.space-xs;
@@ -200,20 +191,17 @@ export component PerformanceGraph inherits Rectangle {
                         padding: Theme.space-md;
                         spacing: Theme.space-sm;
 
-                        // Histogram graphic area (unmanaged container without circular layout loops)
                         Rectangle {
                             vertical-stretch: 1;
                             min-height: 48px;
                             clip: true;
 
-                            // Baseline
                             Rectangle {
                                 y: parent.height - 1px;
                                 height: 1px;
                                 background: #252530;
                             }
 
-                            // Normal latency curve (Bar 1)
                             Rectangle {
                                 x: parent.width * 0.15;
                                 width: 26px;
@@ -223,7 +211,6 @@ export component PerformanceGraph inherits Rectangle {
                                 border-radius: 2px;
                             }
 
-                            // Bar 2
                             Rectangle {
                                 x: parent.width * 0.35;
                                 width: 32px;
@@ -233,7 +220,6 @@ export component PerformanceGraph inherits Rectangle {
                                 border-radius: 2px;
                             }
 
-                            // RED SPIKE: p99.9 micro-stall (Bar 3)
                             Rectangle {
                                 x: parent.width * 0.56;
                                 width: 14px;
@@ -243,7 +229,6 @@ export component PerformanceGraph inherits Rectangle {
                                 border-radius: 2px;
                             }
 
-                            // Bar 4
                             Rectangle {
                                 x: parent.width * 0.72;
                                 width: 22px;
@@ -254,7 +239,6 @@ export component PerformanceGraph inherits Rectangle {
                             }
                         }
 
-                        // Histogram labels
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
@@ -282,12 +266,10 @@ export component PerformanceGraph inherits Rectangle {
                 }
             }
 
-            // 3. Asset Streaming & Hardware Telemetry Column
             VerticalLayout {
                 width: 260px;
                 spacing: Theme.space-md;
 
-                // Streaming Profile Card
                 Rectangle {
                     height: 82px;
                     background: Theme.surface-card;
@@ -308,21 +290,20 @@ export component PerformanceGraph inherits Rectangle {
                         }
 
                         Text {
-                            text: (@tr("STATUS: Monitoring (1.0% Worst: ")) + root.p99_latency_text + ")";
+                            text: "STATUS: Monitoring (1.0% Worst: " + root.p99_latency_text + ")";
                             font-size: Theme.fs-xs;
                             color: Theme.text-main;
                             overflow: elide;
                         }
 
                         CustomButton {
-                            text: @tr("⚡ RUN 60S PROFILE");
+                            text: @tr("Run Storage Benchmark");
                             primary-color: #0e3746;
                             clicked => { root.run_profile_60s(); }
                         }
                     }
                 }
 
-                // Telemetry Progress Bars
                 Rectangle {
                     vertical-stretch: 1;
                     background: Theme.surface-card;
@@ -335,7 +316,6 @@ export component PerformanceGraph inherits Rectangle {
                         spacing: Theme.space-sm;
                         alignment: center;
 
-                        // Health Matrix
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
@@ -365,7 +345,6 @@ export component PerformanceGraph inherits Rectangle {
                             }
                         }
 
-                        // Cache Efficiency
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
@@ -395,7 +374,6 @@ export component PerformanceGraph inherits Rectangle {
                             }
                         }
 
-                        // DirectStorage
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
@@ -416,7 +394,6 @@ export component PerformanceGraph inherits Rectangle {
             }
         }
 
-        // Smart Insights Status Footer
         Rectangle {
             height: 24px;
             background: Theme.surface-card;

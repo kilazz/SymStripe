@@ -1,0 +1,521 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: SymStripe 1.0\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Parallel Storage Accelerator"
+msgstr "Параллельный ускоритель хранилища"
+
+msgid "Game Optimizer"
+msgstr "Оптимизатор игр"
+
+msgid "Virtual Storage Pool"
+msgstr "Виртуальный пул"
+
+msgid "PRIMARY DIRECTORY"
+msgstr "ОСНОВНАЯ ПАПКА"
+
+msgid "DESTINATION TARGETS"
+msgstr "ЦЕЛЕВЫЕ ДИСКИ"
+
+msgid "No targets selected"
+msgstr "Целевые диски не выбраны"
+
+msgid "+ Add Target"
+msgstr "+ Добавить цель"
+
+msgid "Consolidate"
+msgstr "Консолидация"
+
+msgid "Clear"
+msgstr "Очистить"
+
+msgid "STREAMING RULES"
+msgstr "ПРАВИЛА СТРИМИНГА"
+
+msgid "Min Size (MB):"
+msgstr "Мин. размер (МБ):"
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "Auto RAM Cache"
+msgstr "Авто RAM-кэш"
+
+msgid "Exclusions:"
+msgstr "Исключения:"
+
+msgid "Media Exts:"
+msgstr "Медиа расш.:"
+
+msgid "UE5 Safe Mode (.utoc pinned)"
+msgstr "Безопасный режим UE5 (.utoc)"
+
+msgid "Retain local .backup copies (Safe Mode)"
+msgstr "Хранить резервные копии .backup"
+
+msgid "Aggressive Media Offload (Video/Audio)"
+msgstr "Агрессивный перенос видео/аудио"
+
+msgid "POOL MEMBERS"
+msgstr "УЧАСТНИКИ ПУЛА"
+
+msgid "No folders selected"
+msgstr "Папки не выбраны"
+
+msgid "+ Add Folder"
+msgstr "+ Добавить папку"
+
+msgid "TOPOLOGY & PARAMETERS"
+msgstr "ТОПОЛОГИЯ И ПАРАМЕТРЫ"
+
+msgid "Capacity (JBOD)"
+msgstr "Ёмкость (JBOD)"
+
+msgid "Speed (RAID-0)"
+msgstr "Скорость (RAID-0)"
+
+msgid "Mirror (RAID-1)"
+msgstr "Зеркало (RAID-1)"
+
+msgid "Stripe Block:"
+msgstr "Размер блока:"
+
+msgid "16 MB"
+msgstr "16 МБ"
+
+msgid "64 MB (HDD)"
+msgstr "64 МБ (HDD)"
+
+msgid "128 MB"
+msgstr "128 МБ"
+
+msgid "Mount Letter:"
+msgstr "Буква диска:"
+
+msgid "Size (GB):"
+msgstr "Размер (ГБ):"
+
+msgid "RAM Cache:"
+msgstr "RAM-кэш:"
+
+msgid "MB"
+msgstr "МБ"
+
+msgid "Auto Detect"
+msgstr "Автоподбор"
+
+msgid "Compression:"
+msgstr "Алгоритм сжатия:"
+
+msgid "Tiered Storage Mode"
+msgstr "Многоуровневое хранилище (Tiered Storage)"
+
+msgid "Enable L2 SSD Cache"
+msgstr "Включить L2 SSD кэш"
+
+msgid "Auto-Start with Windows"
+msgstr "Автозапуск вместе с Windows"
+
+msgid "Preview"
+msgstr "Предпросмотр"
+
+msgid "Verify"
+msgstr "Проверка"
+
+msgid "Refresh Index"
+msgstr "Обновить индекс"
+
+msgid "Tiering Scan"
+msgstr "Анализ тиринга"
+
+msgid "Mount Pool ({})"
+msgstr "Смонтировать пул ({})"
+
+msgid "Unmount Pool ({})"
+msgstr "Отмонтировать пул ({})"
+
+msgid "Mount Pool"
+msgstr "Смонтировать пул"
+
+msgid "Unmount Pool"
+msgstr "Отмонтировать пул"
+
+msgid "Apply Parallel Striping"
+msgstr "Применить параллельный страйпинг"
+
+msgid "Revert to Primary"
+msgstr "Вернуть на основной диск"
+
+msgid "Cancel Task"
+msgstr "Отменить задачу"
+
+msgid "Pipeline Graph"
+msgstr "Конвейер данных"
+
+msgid "Block Matrix"
+msgstr "Матрица блоков"
+
+msgid "Performance"
+msgstr "Производительность"
+
+msgid "Diagnostics"
+msgstr "Диагностика"
+
+msgid "File Tree"
+msgstr "Дерево файлов"
+
+msgid "Ready for analysis."
+msgstr "Готов к анализу."
+
+msgid "{} chunks ({} GB) across {} storage members"
+msgstr "{} чанков ({} ГБ) среди {} участников пула"
+
+msgid "Primary Source: {path}"
+msgstr "Основной источник: {path}"
+
+msgid "Striping Active: {count} archives ({gb} GB relocated)"
+msgstr "Страйпинг активен: {count} архивов ({gb} ГБ перемещено)"
+
+msgid "Protected (.backup)"
+msgstr "Защищено (.backup)"
+
+msgid "Drive {drive}: {name} ({mb} MB){backup}"
+msgstr "Диск {drive}: {name} ({mb} МБ){backup}"
+
+msgid "Drive {drive}: [{parent}] {name} ({mb} MB){backup}"
+msgstr "Диск {drive}: [{parent}] {name} ({mb} МБ){backup}"
+
+msgid "Chunk #{id}"
+msgstr "Чанк #{id}"
+
+msgid "Chunk #{}: {}"
+msgstr "Чанк #{}: {}"
+
+msgid "Allocation: {}"
+msgstr "Размещение: {}"
+
+msgid "Status: {}"
+msgstr "Статус: {}"
+
+msgid "Drive {drive} ({path})"
+msgstr "Диск {drive} ({path})"
+
+msgid "Active Parallel Link"
+msgstr "Активная параллельная ссылка"
+
+msgid "Striping manifest detected and verified."
+msgstr "Манифест страйпинга обнаружен и подтверждён."
+
+msgid "Storage Pool Member Topology:"
+msgstr "Топология участников пула хранения:"
+
+msgid "Striped: {file} ({mb} MB across {drives} drives)"
+msgstr "Страйпинг: {file} ({mb} МБ на {drives} дисках)"
+
+msgid "LZ4"
+msgstr "LZ4"
+
+msgid "Zstd ATG"
+msgstr "Zstd ATG"
+
+msgid "Raw Extent"
+msgstr "Необработанный диапазон"
+
+msgid "Active"
+msgstr "Активно"
+
+msgid "Stripe #{id}"
+msgstr "Страйп #{id}"
+
+msgid "Storage folder member added."
+msgstr "Папка хранения добавлена в пул."
+
+msgid "All pool members cleared."
+msgstr "Все участники пула очищены."
+
+msgid "Storage policy changed to: {policy}"
+msgstr "Политика хранения изменена на: {policy}"
+
+msgid "Stripe block size changed to: {stripe_mb} MB"
+msgstr "Размер блока страйпа изменён на: {stripe_mb} МБ"
+
+msgid "Auto-Detect Pool: No member folders added yet."
+msgstr "Автоопределение пула: ещё не добавлены папки участников."
+
+msgid "Auto-calculated capacity: {gb} GB across {count} drive(s) ({policy})."
+msgstr "Авторасчёт ёмкости: {gb} ГБ на {count} диск(ах) ({policy})."
+
+msgid "Recommended RAM Cache: {mb} MB (Detected {ram} GB total)."
+msgstr "Рекомендуемый RAM-кэш: {mb} МБ (Обнаружено всего {ram} ГБ)."
+
+msgid "Mount aborted: No storage members added."
+msgstr "Монтирование прервано: не добавлены участники хранения."
+
+msgid "Mount aborted: No members."
+msgstr "Монтирование прервано: нет участников."
+
+msgid "Administrative privileges required for VFS mount."
+msgstr "Требуются права администратора для монтирования VFS."
+
+msgid "Failed to elevate process: {desc}"
+msgstr "Не удалось повысить привилегии процесса: {desc}"
+
+msgid "Mount aborted: Administrator required."
+msgstr "Монтирование прервано: требуется администратор."
+
+msgid "Mounting pool at {drive} ({quota}, {cache})..."
+msgstr "Монтирование пула на {drive} ({quota}, {cache})..."
+
+msgid "Mounting Virtual Storage Pool..."
+msgstr "Монтирование виртуального пула хранения..."
+
+msgid "Virtual Storage Pool Active at {drive}"
+msgstr "Виртуальный пул хранения активен на {drive}"
+
+msgid "Virtual Storage Pool successfully mounted at {drive}"
+msgstr "Виртуальный пул хранения успешно смонтирован на {drive}"
+
+msgid "Failed to mount pool: {err}"
+msgstr "Не удалось смонтировать пул: {err}"
+
+msgid "Pool Mount Failed."
+msgstr "Ошибка монтирования пула."
+
+msgid "Virtual Storage Pool unmounted."
+msgstr "Виртуальный пул хранения отмонтирован."
+
+msgid "Pool file topology index refreshed."
+msgstr "Индекс топологии файлов пула обновлён."
+
+msgid "Pool index refreshed."
+msgstr "Индекс пула обновлён."
+
+msgid "Tiering Scan: Virtual Storage Pool is not mounted."
+msgstr "Анализ тиринга: виртуальный пул хранения не смонтирован."
+
+msgid "Tiering scan aborted: pool unmounted."
+msgstr "Анализ тиринга прерван: пул отмонтирован."
+
+msgid "[TIERING] Analyzing access heatmap and scanning for cold-to-hot chunk migrations..."
+msgstr "[ТИРИНГ] Анализ тепловой карты доступа и сканирование миграции чанков с холодного на горячий уровень..."
+
+msgid "Running Storage Tiering scan..."
+msgstr "Запуск сканирования тиринга хранилища..."
+
+msgid "[TIERING] Complete: Promoted {count} hot chunk(s) to fast L2 SSD tier."
+msgstr "[ТИРИНГ] Завершено: повышено {count} горячих чанков до быстрого уровня L2 SSD."
+
+msgid "Tiering complete: {count} promoted."
+msgstr "Тиринг завершён: повышено {count}."
+
+msgid "[TIERING] Scan complete: All hot chunks are already cached or on fast tier."
+msgstr "[ТИРИНГ] Сканирование завершено: все горячие чанки уже кэшированы или на быстром уровне."
+
+msgid "Tiering scan: no migrations needed."
+msgstr "Тиринг: миграции не требуются."
+
+msgid "[TIERING ERROR] {err}"
+msgstr "[ОШИБКА ТИРИНГА] {err}"
+
+msgid "[TIERING] Virtual Pool was unmounted during scan."
+msgstr "[ТИРИНГ] Виртуальный пул был отмонтирован во время сканирования."
+
+msgid "STORAGE & HARDWARE KERNEL DIAGNOSTICS"
+msgstr "ДИАГНОСТИКА ХРАНИЛИЩА И ЯДРА"
+
+msgid "Rescan Hardware"
+msgstr "Пересканировать"
+
+msgid "Purge Standby Cache"
+msgstr "Очистить Standby кэш"
+
+msgid "Run Storage Benchmark"
+msgstr "Запустить бенчмарк"
+
+msgid "Copy AI Diagnostics"
+msgstr "Копировать AI-отчёт"
+
+msgid "DIRECTSTORAGE BYPASSIO & HARDWARE NVMe DMA"
+msgstr "DIRECTSTORAGE BYPASSIO И NVMe DMA"
+
+msgid "No volume data. Click 'Rescan Hardware' to query storage stack."
+msgstr "Нет данных о томах. Нажмите 'Пересканировать' для опроса стека хранения."
+
+msgid "Space: {} of {}"
+msgstr "Свободно: {} из {}"
+
+msgid "BYPASSIO ACTIVE"
+msgstr "BYPASSIO АКТИВЕН"
+
+msgid "STANDARD STREAM"
+msgstr "СТАНДАРТНЫЙ ПОТОК"
+
+msgid "PHYSICAL DRIVES & S.M.A.R.T. HEALTH"
+msgstr "ФИЗИЧЕСКИЕ ДИСКИ И S.M.A.R.T."
+
+msgid "No physical disks queried yet."
+msgstr "Диски ещё не опрошены."
+
+msgid "HEALTHY (OK)"
+msgstr "ИСПРАВЕН (OK)"
+
+msgid "WARNING (ALERT)"
+msgstr "ВНИМАНИЕ (ALERT)"
+
+msgid "STORAGE ACCELERATION BENCHMARK RESULTS"
+msgstr "РЕЗУЛЬТАТЫ БЕНЧМАРКА ХРАНИЛИЩА"
+
+msgid "Benchmark not executed yet. Click 'Run Storage Benchmark' above to profile memory and IOPS."
+msgstr "Бенчмарк не запущен. Нажмите 'Запустить бенчмарк' для замера скорости и IOPS."
+
+msgid "RAM Bandwidth"
+msgstr "Пропускная способность RAM"
+
+msgid "Cold / Warm I/O"
+msgstr "Холодное / Горячее I/O"
+
+msgid "Parallel Read (Boost)"
+msgstr "Параллельное чтение"
+
+msgid "Streaming IOPS / Stalls"
+msgstr "IOPS стриминга / Задержки"
+
+msgid "{} stalls"
+msgstr "{} задержек"
+
+msgid "Physical Topology ({} chunks):"
+msgstr "Физическая топология ({} чанков):"
+
+msgid "Drive 1 (Primary)"
+msgstr "Диск 1 (Основной)"
+
+msgid "Drive 2 (Secondary)"
+msgstr "Диск 2 (Вторичный)"
+
+msgid "Drive 3+"
+msgstr "Диск 3+"
+
+msgid "RAM Accelerated"
+msgstr "Ускорено в RAM"
+
+msgid "NO ALLOCATION CHUNKS"
+msgstr "НЕТ ВЫДЕЛЕННЫХ ЧАНКОВ"
+
+msgid "Mount a Virtual Storage Pool or analyze a game directory to view physical disk block topology."
+msgstr "Смонтируйте пул дисков или запустите анализ папки игры для просмотра топологии блоков."
+
+msgid "Physical Offset: {}"
+msgstr "Физическое смещение: {}"
+
+msgid "Block Size: {}"
+msgstr "Размер блока: {}"
+
+msgid "Resident in RAM Cache"
+msgstr "В кэше оперативной памяти"
+
+msgid "Direct Storage Extent"
+msgstr "Прямой сектор накопителя"
+
+msgid "Click any physical block above to inspect drive allocation, offset, and RAM residency."
+msgstr "Нажмите на любой блок выше для просмотра накопителя, смещения и нахождения в RAM."
+
+msgid "SYSTEM EXECUTION LOG"
+msgstr "ЖУРНАЛ ВЫПОЛНЕНИЯ СИСТЕМЫ"
+
+msgid "Clear Log"
+msgstr "Очистить лог"
+
+msgid "LIVE I/O THROUGHPUT (REAL-TIME RAID-0 TELEMETRY)"
+msgstr "ПОТОК I/O (ТЕЛЕМЕТРИЯ RAID-0 В РЕАЛЬНОМ ВРЕМЕНИ)"
+
+msgid "ACTIVE"
+msgstr "АКТИВЕН"
+
+msgid "IDLE"
+msgstr "ОЖИДАНИЕ"
+
+msgid "Total: {}"
+msgstr "Всего: {}"
+
+msgid "RAM Cache Hit Rate:"
+msgstr "Попадания в RAM-кэш:"
+
+msgid "Saved Space (LZ4/ATG):"
+msgstr "Сэкономлено места:"
+
+msgid "TOPOLOGY DATAFLOW PIPELINE"
+msgstr "КОНВЕЙЕР ПОТОКА ДАННЫХ"
+
+msgid "Read Stream"
+msgstr "Поток чтения"
+
+msgid "Write Stream"
+msgstr "Поток записи"
+
+msgid "NO DISKS DETECTED"
+msgstr "ДИСКИ НЕ ОБНАРУЖЕНЫ"
+
+msgid "Add pool members on the left to see the dataflow topology."
+msgstr "Добавьте папки участников слева для отображения конвейера."
+
+msgid "DETAILS PANEL"
+msgstr "ПАНЕЛЬ СВЕДЕНИЙ"
+
+msgid "No active disks."
+msgstr "Нет активных дисков."
+
+msgid "Capacity:"
+msgstr "Ёмкость:"
+
+msgid "Temp:"
+msgstr "Темп:"
+
+msgid "Health:"
+msgstr "Состояние:"
+
+msgid "Role:"
+msgstr "Роль:"
+
+msgid "UE5 IoStore Safe Mode"
+msgstr "Безопасный режим UE5 IoStore"
+
+msgid "NO FILES ANALYZED"
+msgstr "ФАЙЛЫ НЕ ПРОАНАЛИЗИРОВАНЫ"
+
+msgid "Select a folder on the left and run preview or striping to see file distribution."
+msgstr "Выберите папку слева и запустите предпросмотр или страйпинг."
+
+msgid "PERFORMANCE & IOPS LATENCY DISTRIBUTION"
+msgstr "ПРОИЗВОДИТЕЛЬНОСТЬ И РАСПРЕДЕЛЕНИЕ ЗАДЕРЖЕК IOPS"
+
+msgid "Aggregate Throughput (Drive 1 / Drive 2)"
+msgstr "Суммарная пропускная способность (Диск 1 / Диск 2)"
+
+msgid "IOPS Latency Distribution (ms)"
+msgstr "Распределение задержек IOPS (мс)"
+
+msgid "Asset Streaming Simulation"
+msgstr "Симуляция стриминга ассетов"
+
+msgid "Drive Health Matrix"
+msgstr "Матрица состояния дисков"
+
+msgid "Cache Efficiency"
+msgstr "Эффективность кэша"
+
+msgid "Quit"
+msgstr "Выйти"
+
+msgid "Open Dashboard"
+msgstr "Открыть панель управления"
+
+msgid "Unmount Virtual Pool"
+msgstr "Отмонтировать виртуальный пул"
+
+msgid "SymStripe Parallel Storage Accelerator"
+msgstr "SymStripe Parallel Storage Accelerator"

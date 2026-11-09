@@ -1,4 +1,3 @@
-use crate::locale::t;
 use crate::platform::platform_file_ops;
 use crate::{AppState, AppWindow, MetricPoint, TopologyDiskUI};
 use parking_lot::Mutex;
@@ -67,9 +66,9 @@ pub fn init_tray_and_telemetry(
     ui_weak: slint::Weak<AppWindow>,
 ) -> TrayIcon {
     let tray_menu = Menu::new();
-    let quit_i = MenuItem::new(t("tray.quit"), true, None);
-    let open_i = MenuItem::new(t("tray.open"), true, None);
-    let unmount_i = MenuItem::new(t("tray.unmount"), true, None);
+    let quit_i = MenuItem::new("Quit", true, None);
+    let open_i = MenuItem::new("Open Dashboard", true, None);
+    let unmount_i = MenuItem::new("Unmount Virtual Pool", true, None);
 
     tray_menu
         .append_items(&[
@@ -89,7 +88,7 @@ pub fn init_tray_and_telemetry(
 
     let tray_icon = TrayIconBuilder::new()
         .with_menu(Box::new(tray_menu))
-        .with_tooltip(t("tray.tooltip"))
+        .with_tooltip("SymStripe Parallel Storage Accelerator")
         .with_icon(icon)
         .build()
         .unwrap();
@@ -134,7 +133,7 @@ pub fn init_tray_and_telemetry(
                         st_clone.lock().pool_session = None;
                         if let Some(ui) = ui.upgrade() {
                             ui.set_is_pool_mounted(false);
-                            ui.set_status_msg(t("ui.mount_pool_unmounted").into());
+                            ui.set_status_msg("Virtual Storage Pool unmounted.".into());
                         }
                     });
                 }
@@ -149,7 +148,7 @@ pub fn init_tray_and_telemetry(
                 });
             }
 
-            // Live Dynamic Rescan of File Tree & Matrix Block Map
+            // Dynamic Rescan of File Tree & Matrix Block Map
             let is_dirty = crate::vfs::fs::POOL_TOPOLOGY_DIRTY.swap(false, Ordering::Acquire);
             if is_dirty && last_topology_refresh.elapsed() >= Duration::from_millis(1500) {
                 last_topology_refresh = Instant::now();
@@ -231,7 +230,6 @@ pub fn init_tray_and_telemetry(
 
                     let total_mbs = (total_sec_bytes as f32 / 1_048_576.0) / sec_elapsed as f32;
 
-                    // Compute Statistical Streaming Latency Percentiles
                     sec_latency_samples.sort_unstable();
                     let n = sec_latency_samples.len();
 
@@ -294,17 +292,17 @@ pub fn init_tray_and_telemetry(
                     let d1_sec = (accum_bytes[0] as f32 / 1_048_576.0) / sec_elapsed as f32;
                     let d2_sec = (accum_bytes[1] as f32 / 1_048_576.0) / sec_elapsed as f32;
 
-                    let insights = if overall_max_lat > 250 {
-                        t("insights.bottleneck")
+                    // Pass clean numerical status code: 0 = Idle, 1 = Optimal, 2 = Asymmetric, 3 = Bottleneck
+                    let insights_code: i32 = if overall_max_lat > 250 {
+                        3
                     } else if d1_sec > 15.0 && d2_sec > 15.0 {
-                        t("insights.optimal")
+                        1
                     } else if (d1_sec > 15.0 && d2_sec < 2.0) || (d2_sec > 15.0 && d1_sec < 2.0) {
-                        t("insights.asymmetric")
+                        2
                     } else {
-                        t("insights.idle")
+                        0
                     };
 
-                    // Build Topology Disks Model for the Dataflow Graph
                     let prof_idx = st.config.active_profile_index;
                     let prof = &st.config.profiles[prof_idx];
                     let mut topology_items = Vec::new();
@@ -316,7 +314,6 @@ pub fn init_tray_and_telemetry(
                         for (idx, member_path_str) in members.iter().enumerate() {
                             let p = Path::new(member_path_str);
                             let bus = platform_file_ops().get_path_bus_type(p);
-                            // Unknown space is shown as "—" instead of fake "0 GB (100%)".
                             let (cap_str, used_pct, space_known) =
                                 match platform_file_ops().get_disk_space(p) {
                                     Some((free_b, total_b)) if total_b > 0 => {
@@ -347,9 +344,6 @@ pub fn init_tray_and_telemetry(
                                 "Archival Pool".to_string()
                             };
 
-                            // Temperature/health come from S.M.A.R.T.; until the disk
-                            // rows are joined with the diagnostics scan they stay unknown
-                            // instead of the previous hardcoded 32..38°C / "Healthy".
                             let _ = space_known;
                             let (temp_str, health_str, healthy) =
                                 ("—".to_string(), "Unknown".to_string(), false);
@@ -436,7 +430,7 @@ pub fn init_tray_and_telemetry(
 
                     g_update = Some((
                         graph_data,
-                        insights,
+                        insights_code,
                         dynamic_max,
                         win_peak,
                         avg_lat,
@@ -527,7 +521,7 @@ pub fn init_tray_and_telemetry(
 
                 if let Some((
                     g_data,
-                    insights,
+                    _insights_code,
                     dyn_max,
                     win_peak,
                     avg_lat,
@@ -540,7 +534,6 @@ pub fn init_tray_and_telemetry(
                 )) = stats_graph
                 {
                     ui.set_graph_data(ModelRc::new(VecModel::from(g_data)));
-                    ui.set_insights_text(insights.into());
                     ui.set_perf_peak_speed_text(format!("{:.1} MB/s", dyn_max).into());
                     ui.set_perf_half_speed_text(format!("{:.1} MB/s", dyn_max * 0.5).into());
                     ui.set_perf_window_peak_text(format!("{:.1} MB/s", win_peak).into());

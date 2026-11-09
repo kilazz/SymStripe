@@ -58,7 +58,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         crate::locale::find_and_load("en")
     };
-    let lang = locale.lang().to_string();
     locale::init(locale);
 
     let args: Vec<String> = std::env::args().collect();
@@ -68,7 +67,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(target_os = "windows")]
     {
-        let _ = slint::select_bundled_translation(&lang);
         crate::app::run_gui()
     }
 

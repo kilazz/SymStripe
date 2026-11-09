@@ -39,12 +39,10 @@ export component TopologyGraph inherits Rectangle {
         padding: Theme.space-sm;
         spacing: Theme.space-sm;
 
-        // ==================== LEFT & CENTER: DATAFLOW PIPELINE ====================
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: Theme.space-md;
 
-            // Pipeline Header
             HorizontalLayout {
                 alignment: space-between;
                 Text {
@@ -69,7 +67,6 @@ export component TopologyGraph inherits Rectangle {
                 }
             }
 
-            // Visual Dataflow Canvas (Fluid Resizing)
             Rectangle {
                 vertical-stretch: 1;
                 background: Theme.canvas-deep;
@@ -78,7 +75,7 @@ export component TopologyGraph inherits Rectangle {
                 border-color: Theme.canvas-border;
 
                 if root.disks.length == 0: EmptyState {
-                    title: @tr("💽 NO DISKS DETECTED");
+                    title: @tr("NO DISKS DETECTED");
                     subtitle: @tr("Add pool members on the left to see the dataflow topology.");
                 }
 
@@ -87,7 +84,6 @@ export component TopologyGraph inherits Rectangle {
                     spacing: Theme.space-md;
                     alignment: space-between;
 
-                    // 1. Physical Disks Column (scrollable for >6 disks)
                     ScrollView {
                         min-width: 180px;
                         max-width: 260px;
@@ -105,7 +101,6 @@ export component TopologyGraph inherits Rectangle {
                                     padding: Theme.space-sm;
                                     spacing: Theme.space-md;
 
-                                    // Icon Box
                                     Rectangle {
                                         width: 38px;
                                         background: Theme.canvas-bg;
@@ -117,8 +112,10 @@ export component TopologyGraph inherits Rectangle {
                                             alignment: center;
                                             spacing: 1px;
                                             Text {
-                                                text: d.bus_type == "NVMe" ? "⚡" : (d.bus_type == "HDD" ? "💽" : "💾");
-                                                font-size: Theme.fs-xl;
+                                                text: d.bus_type;
+                                                font-size: Theme.fs-xs;
+                                                font-weight: 800;
+                                                color: Theme.accent-cyan;
                                                 horizontal-alignment: center;
                                             }
 
@@ -132,7 +129,6 @@ export component TopologyGraph inherits Rectangle {
                                         }
                                     }
 
-                                    // Details
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         alignment: center;
@@ -191,8 +187,6 @@ export component TopologyGraph inherits Rectangle {
                         }
                     }
 
-                    // 2. Center Dataflow Streams (rows match disk card height so
-                    // each stream aligns 1:1 with its disk instead of floating)
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
@@ -242,7 +236,6 @@ export component TopologyGraph inherits Rectangle {
                         }
                     }
 
-                    // 3. Target Node (Virtual Volume Z: VFS)
                     VerticalLayout {
                         min-width: 180px;
                         max-width: 240px;
@@ -269,8 +262,10 @@ export component TopologyGraph inherits Rectangle {
                                         background: #0f2744;
                                         border-radius: Theme.radius-md;
                                         Text {
-                                            text: "💽";
-                                            font-size: 16px;
+                                            text: "VFS";
+                                            font-size: 11px;
+                                            font-weight: 800;
+                                            color: Theme.accent-cyan;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                         }
@@ -349,7 +344,6 @@ export component TopologyGraph inherits Rectangle {
             }
         }
 
-        // ==================== RIGHT DETAILS PANEL (INSPECTOR) ====================
         Rectangle {
             min-width: 160px;
             max-width: 210px;
@@ -434,7 +428,7 @@ export component TopologyGraph inherits Rectangle {
                             }
 
                             Text {
-                                text: "❤️ " + root.disks[root.selected_disk_idx].health_status;
+                                text: root.disks[root.selected_disk_idx].health_status;
                                 font-size: Theme.fs-xs;
                                 font-weight: 700;
                                 color: Theme.success;
@@ -484,7 +478,7 @@ export component TopologyGraph inherits Rectangle {
                                 padding-right: Theme.space-sm;
                                 alignment: center;
                                 Text {
-                                    text: @tr("🛡️ UE5 IoStore Safe Mode");
+                                    text: @tr("UE5 IoStore Safe Mode");
                                     font-size: Theme.fs-xs;
                                     font-weight: 700;
                                     color: Theme.accent-cyan;

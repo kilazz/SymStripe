@@ -1,5 +1,5 @@
 use crate::config::save_config;
-use crate::locale::{init as locale_init, t, tf};
+use crate::locale::{t, tf};
 use crate::platform::{PoolMountConfig, platform_file_ops, pool_filesystem};
 use crate::scanner::inspect_pool_storage;
 use crate::ui::helpers::{TaskKind, append_log, spawn_job, update_status};
@@ -40,7 +40,7 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                 });
 
                 inspect_pool_storage(&members, stripe_mb, &w);
-                append_log(&weak, &t("ui.add_pool_member"));
+                append_log(&weak, &t("Storage folder member added."));
             }
         }
     });
@@ -59,9 +59,9 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             ui.set_pool_members_list(ModelRc::new(VecModel::from(Vec::new())));
             ui.set_file_list(ModelRc::new(VecModel::from(Vec::new())));
             ui.set_visualizer_blocks(ModelRc::new(VecModel::from(Vec::new())));
-            ui.set_summary_text("All pool members cleared.".into());
+            ui.set_summary_text(t("All pool members cleared.").into());
         });
-        append_log(&weak, &t("ui.clear_pool_members"));
+        append_log(&weak, &t("All pool members cleared."));
     });
 
     let weak = ui_weak.clone();
@@ -74,13 +74,16 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             let _ = save_config(&st.config);
         }
         let policy_name = match policy_idx {
-            0 => "Capacity (JBOD)",
-            1 => "Speed (RAID-0)",
-            _ => "Performance Mirror (RAID-1)",
+            0 => t("Capacity (JBOD)"),
+            1 => t("Speed (RAID-0)"),
+            _ => t("Mirror (RAID-1)"),
         };
         append_log(
             &weak,
-            &tf("ui.pool_policy_switched", &[("policy", policy_name)]),
+            &tf(
+                "Storage policy changed to: {policy}",
+                &[("policy", &policy_name)],
+            ),
         );
     });
 
@@ -108,7 +111,7 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         append_log(
             &weak,
             &tf(
-                "ui.pool_stripe_changed",
+                "Stripe block size changed to: {stripe_mb} MB",
                 &[("stripe_mb", &stripe_mb.to_string())],
             ),
         );
@@ -131,7 +134,7 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         };
 
         if members.is_empty() {
-            append_log(&weak, "Auto-Detect Pool: No member folders added yet.");
+            append_log(&weak, &t("Auto-Detect Pool: No member folders added yet."));
             return;
         }
 
@@ -149,16 +152,16 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             }
         }
 
+        // RAID-0 striped: usable capacity is limited by the smallest member
+        // RAID-1 mirror: single copy must fit on the smallest member
+        // JBOD: sum of all members
         let calculated_gb = if valid_drives == 0 {
             0
         } else if policy == 1 {
-            // RAID-0 striped: usable capacity is limited by the smallest member.
             (min_free_bytes * (valid_drives as u64)) / (1024 * 1024 * 1024)
         } else if policy == 2 {
-            // RAID-1 mirror: single copy must fit on the smallest member.
             min_free_bytes / (1024 * 1024 * 1024)
         } else {
-            // JBOD: sum of all members.
             total_free_bytes / (1024 * 1024 * 1024)
         };
 
@@ -167,18 +170,18 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         });
 
         let policy_str = match policy {
-            1 => "Speed (RAID-0)",
-            2 => "Mirror (RAID-1)",
-            _ => "Capacity (JBOD)",
+            1 => t("Speed (RAID-0)"),
+            2 => t("Mirror (RAID-1)"),
+            _ => t("Capacity (JBOD)"),
         };
         append_log(
             &weak,
             &tf(
-                "ui.pool_auto_detect",
+                "Auto-calculated capacity: {gb} GB across {count} drive(s) ({policy}).",
                 &[
-                    ("policy", policy_str),
                     ("gb", &calculated_gb.to_string()),
                     ("count", &valid_drives.to_string()),
+                    ("policy", &policy_str),
                 ],
             ),
         );
@@ -201,7 +204,7 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         append_log(
             &w,
             &tf(
-                "ui.ram_cache_auto_detect",
+                "Recommended RAM Cache: {mb} MB (Detected {ram} GB total).",
                 &[
                     ("mb", &recommended_mb.to_string()),
                     ("ram", &format!("{:.1}", ram_mb as f64 / 1024.0)),
@@ -280,18 +283,21 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                     };
 
                     if members.is_empty() {
-                        append_log(&w, &t("ui.mount_pool_aborted_no_members"));
-                        update_status(&w, &t("ui.mount_pool_aborted_no_members"));
+                        append_log(&w, &t("Mount aborted: No storage members added."));
+                        update_status(&w, &t("Mount aborted: No members."));
                         return;
                     }
 
                     if !platform_file_ops().is_run_as_admin() {
-                        append_log(&w, &t("admin.admin_required"));
+                        append_log(&w, &t("Administrative privileges required for VFS mount."));
                         match platform_file_ops().relaunch_as_admin() {
                             Ok(()) => return,
                             Err(e) => {
-                                append_log(&w, &tf("admin.relaunch_failed", &[("desc", &e)]));
-                                update_status(&w, &t("admin.mount_aborted_admin"));
+                                append_log(
+                                    &w,
+                                    &tf("Failed to elevate process: {desc}", &[("desc", &e)]),
+                                );
+                                update_status(&w, &t("Mount aborted: Administrator required."));
                                 return;
                             }
                         }
@@ -300,18 +306,18 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                     let quota_msg = if custom_gb > 0 {
                         format!("{} GB", custom_gb)
                     } else {
-                        "Auto".to_string()
+                        t("Auto").to_string()
                     };
                     let cache_msg = if ram_cache_mb > 0 {
                         format!("{} MB RAM Cache", ram_cache_mb)
                     } else {
-                        "Auto RAM Cache".to_string()
+                        t("Auto RAM Cache").to_string()
                     };
 
                     append_log(
                         &w,
                         &tf(
-                            "ui.mount_pool_start",
+                            "Mounting pool at {drive} ({quota}, {cache})...",
                             &[
                                 ("drive", &drive),
                                 ("quota", &quota_msg),
@@ -319,7 +325,7 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                             ],
                         ),
                     );
-                    update_status(&w, "Mounting Virtual Storage Pool...");
+                    update_status(&w, &t("Mounting Virtual Storage Pool...").to_string());
 
                     let stripe_bytes = (stripe_mb as u64) * 1024 * 1024;
                     let w_log = w.clone();
@@ -358,17 +364,26 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                             let _ = w.upgrade_in_event_loop(move |ui| {
                                 ui.set_is_pool_mounted(true);
                                 ui.set_status_msg(
-                                    format!("Virtual Storage Pool Active at {}", drive_clone)
-                                        .into(),
+                                    tf(
+                                        "Virtual Storage Pool Active at {drive}",
+                                        &[("drive", &drive_clone)],
+                                    )
+                                    .into(),
                                 );
                             });
 
                             inspect_pool_storage(&members, stripe_mb, &w);
-                            append_log(&w, &tf("ui.mount_pool_success", &[("drive", &drive)]));
+                            append_log(
+                                &w,
+                                &tf(
+                                    "Virtual Storage Pool successfully mounted at {drive}",
+                                    &[("drive", &drive)],
+                                ),
+                            );
                         }
                         Err(err) => {
-                            append_log(&w, &tf("ui.mount_pool_error", &[("err", &err)]));
-                            update_status(&w, "Pool Mount Failed.");
+                            append_log(&w, &tf("Failed to mount pool: {err}", &[("err", &err)]));
+                            update_status(&w, &t("Pool Mount Failed."));
                         }
                     }
                 },
@@ -384,9 +399,9 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
 
         let _ = weak.upgrade_in_event_loop(|ui| {
             ui.set_is_pool_mounted(false);
-            ui.set_status_msg(t("ui.mount_pool_unmounted").into());
+            ui.set_status_msg(t("Virtual Storage Pool unmounted.").into());
         });
-        append_log(&weak, &t("ui.mount_pool_unmounted"));
+        append_log(&weak, &t("Virtual Storage Pool unmounted."));
     });
 
     let weak = ui_weak.clone();
@@ -406,11 +421,10 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         };
 
         inspect_pool_storage(&members, stripe_mb, &weak);
-        append_log(&weak, &t("ui.pool_index_refreshed"));
-        update_status(&weak, "Pool index refreshed.");
+        append_log(&weak, &t("Pool file topology index refreshed."));
+        update_status(&weak, &t("Pool index refreshed."));
     });
 
-    // REAL ASSET TIERING SCAN TRIGGER
     let weak = ui_weak.clone();
     let state_arc = state.clone();
     app.on_run_tiering_scan(move || {
@@ -418,9 +432,9 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         if !is_mounted {
             append_log(
                 &weak,
-                "⚠️ Tiering Scan: Virtual Storage Pool is not mounted.",
+                &t("Tiering Scan: Virtual Storage Pool is not mounted."),
             );
-            update_status(&weak, "Tiering scan aborted: pool unmounted.");
+            update_status(&weak, &t("Tiering scan aborted: pool unmounted."));
             return;
         }
 
@@ -428,9 +442,9 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
         spawn_job(TaskKind::Tiering, "Tiering Scan", weak.clone(), move |w, _token| {
             append_log(
                 &w,
-                "🔥 [TIERING] Analyzing access heatmap and scanning for cold-to-hot chunk migrations...",
+                &t("[TIERING] Analyzing access heatmap and scanning for cold-to-hot chunk migrations..."),
             );
-            update_status(&w, "Running Storage Tiering scan...");
+            update_status(&w, &t("Running Storage Tiering scan..."));
 
             let res = {
                 let st = st_lock.lock();
@@ -442,32 +456,35 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
                     if count > 0 {
                         append_log(
                             &w,
-                            &format!(
-                                "🔥 [TIERING] Complete: Promoted {} hot chunk(s) to fast L2 SSD tier.",
-                                count
+                            &tf(
+                                "[TIERING] Complete: Promoted {count} hot chunk(s) to fast L2 SSD tier.",
+                                &[("count", &count.to_string())],
                             ),
                         );
-                        update_status(&w, &format!("Tiering complete: {} promoted.", count));
+                        update_status(
+                            &w,
+                            &tf("Tiering complete: {count} promoted.", &[("count", &count.to_string())]),
+                        );
                     } else {
                         append_log(
                             &w,
-                            "ℹ️ [TIERING] Scan complete: All hot chunks are already cached or on fast tier.",
+                            &t("[TIERING] Scan complete: All hot chunks are already cached or on fast tier."),
                         );
-                        update_status(&w, "Tiering scan: no migrations needed.");
+                        update_status(&w, &t("Tiering scan: no migrations needed."));
                     }
                 }
                 Some(Err(e)) => {
-                    append_log(&w, &format!("⚠️ [TIERING ERROR] {}", e));
-                    update_status(&w, "Tiering scan error.");
+                    append_log(&w, &tf("[TIERING ERROR] {err}", &[("err", &e)]));
+                    update_status(&w, &t("Tiering scan error."));
                 }
                 None => {
-                    append_log(&w, "⚠️ [TIERING] Virtual Pool was unmounted during scan.");
+                    append_log(&w, &t("[TIERING] Virtual Pool was unmounted during scan."));
                 }
             }
         });
     });
 
-    // ROBUST LANGUAGE SWITCHER HANDLER (EN / RU)
+    // Native Slint Gettext Dynamic Language Switcher
     let weak = ui_weak.clone();
     app.on_language_switched(move |lang_code| {
         let target_lang = match lang_code.trim().to_lowercase().as_str() {
@@ -475,22 +492,36 @@ pub fn bind_paradigm2_handlers(app: &AppWindow, state: Arc<Mutex<AppState>>) {
             _ => "en",
         };
 
-        let new_locale = crate::locale::find_and_load(target_lang);
-        locale_init(new_locale.clone());
+        // 1. Select the bundled translation table in Slint
+        match slint::select_bundled_translation(target_lang) {
+            Ok(()) => {
+                append_log(
+                    &weak,
+                    &format!("Slint translation switched to: {}", target_lang),
+                );
+            }
+            Err(e) => {
+                append_log(
+                    &weak,
+                    &format!(
+                        "Failed to switch Slint translation to {}: {:?}",
+                        target_lang, e
+                    ),
+                );
+            }
+        }
 
-        let weak_inner = weak.clone();
-        let lang_str = new_locale.lang().to_string();
+        // 2. Mark all @tr(...) strings dirty so the UI redraws immediately
+        slint::update_all_translations();
+
+        // 3. Switch Rust-side locale so t() and tf() calls update
+        let new_locale = crate::locale::find_and_load(target_lang);
+        crate::locale::init(new_locale);
+
+        let is_ru = target_lang == "ru";
         let _ = weak.upgrade_in_event_loop(move |ui| {
-            let is_ru = lang_str == "ru";
-            ui.set_current_locale(lang_str.as_str().into());
+            ui.set_current_locale(target_lang.into());
             ui.set_active_locale_idx(if is_ru { 1 } else { 0 });
-            append_log(
-                &weak_inner,
-                &tf(
-                    "ui.language_switched",
-                    &[("lang", &lang_str.to_uppercase())],
-                ),
-            );
         });
     });
 }

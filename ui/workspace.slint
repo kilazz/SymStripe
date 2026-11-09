@@ -32,7 +32,7 @@ export component WorkspaceView inherits VerticalLayout {
 
     // Performance
     in property <[GraphPoint]> graph_data;
-    in property <string> insights_text: "⚪ System Idle";
+    in property <string> insights_text: "System Idle";
     in property <string> perf_peak_speed_text: "50.0 MB/s";
     in property <string> perf_half_speed_text: "25.0 MB/s";
     in property <string> perf_window_peak_text: "0.0 MB/s";
@@ -82,7 +82,7 @@ export component WorkspaceView inherits VerticalLayout {
 
             PillTab {
                 width: 140px;
-                text: @tr("⚡ Pipeline Graph");
+                text: @tr("Pipeline Graph");
                 active: root.right_display_mode == 0;
                 active-color: Theme.accent-cyan;
                 clicked => { root.right_display_mode = 0; }
@@ -90,7 +90,7 @@ export component WorkspaceView inherits VerticalLayout {
 
             PillTab {
                 width: 120px;
-                text: @tr("💽 Block Matrix");
+                text: @tr("Block Matrix");
                 active: root.right_display_mode == 1;
                 active-color: Theme.accent-purple;
                 clicked => { root.right_display_mode = 1; }
@@ -98,7 +98,7 @@ export component WorkspaceView inherits VerticalLayout {
 
             PillTab {
                 width: 120px;
-                text: @tr("📈 Performance");
+                text: @tr("Performance");
                 active: root.right_display_mode == 2;
                 active-color: Theme.accent-emerald;
                 clicked => { root.right_display_mode = 2; }
@@ -106,7 +106,7 @@ export component WorkspaceView inherits VerticalLayout {
 
             PillTab {
                 width: 120px;
-                text: @tr("🩺 Diagnostics");
+                text: @tr("Diagnostics");
                 active: root.right_display_mode == 3;
                 active-color: Theme.accent-blue;
                 clicked => { root.right_display_mode = 3; }
@@ -114,7 +114,7 @@ export component WorkspaceView inherits VerticalLayout {
 
             PillTab {
                 width: 110px;
-                text: @tr("📁 File Tree");
+                text: @tr("File Tree");
                 active: root.right_display_mode == 4;
                 active-color: Theme.border-focus;
                 clicked => { root.right_display_mode = 4; }
@@ -127,7 +127,6 @@ export component WorkspaceView inherits VerticalLayout {
         }
     }
 
-    // Summary strip (previously summary_text was never rendered anywhere)
     Rectangle {
         height: 24px;
         background: Theme.surface-card;

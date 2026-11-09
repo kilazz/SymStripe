@@ -1,8 +1,6 @@
 import { Theme, CustomButton } from "theme.slint";
-import { LineEdit, ListView } from "std-widgets.slint";
+import { LineEdit, ScrollView, ListView } from "std-widgets.slint";
 
-// Unified pill tab used for mode switcher, view switcher, policy and stripe size.
-// Fixes inconsistent TouchArea styles / missing cursor / unreadable inactive text.
 export component PillTab inherits Rectangle {
     in property <string> text;
     in property <bool> active: false;
@@ -43,7 +41,6 @@ export component BoxTab inherits PillTab {
     height: Theme.control-h;
 }
 
-// One benchmark / metric tile. Replaces 4x duplicated Rectangle blocks.
 export component StatTile inherits Rectangle {
     in property <string> title;
     in property <string> value;
@@ -80,7 +77,6 @@ export component StatTile inherits Rectangle {
     }
 }
 
-// Label + control row with unified label width. Single source for form rows.
 export component FieldRow inherits HorizontalLayout {
     in property <string> label;
     in property <length> label-width: 110px;
@@ -100,8 +96,6 @@ export component FieldRow inherits HorizontalLayout {
     @children
 }
 
-// Path field: LineEdit + browse button. Uses `accepted` instead of
-// `edited` so typing a path no longer triggers a disk scan per keystroke.
 export component PathField inherits HorizontalLayout {
     in-out property <string> path;
     in property <bool> enabled: true;
@@ -129,38 +123,46 @@ export component PathField inherits HorizontalLayout {
     }
 }
 
-// Unified members / targets list box with empty state.
-export component MemberList {
+export component MemberList inherits Rectangle {
     in property <[StandardListViewItem]> items;
-    in property <color> accent: Theme.accent-amber;
+    in property <color> accent: Theme.accent-purple;
     in property <string> empty-text: "";
-    in property <length> box-h: 64px;
 
-    Rectangle {
-        height: root.box-h;
-        background: Theme.surface-nested;
-        border-radius: Theme.radius-sm;
-        border-width: 1px;
-        border-color: Theme.border-card;
-        clip: true;
+    height: max(56px, min(120px, root.items.length * 24px + 16px));
+    background: Theme.surface-nested;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border-card;
+    clip: true;
 
-        if root.items.length == 0: VerticalLayout {
-            alignment: center;
-            Text {
-                text: root.empty-text;
-                font-size: Theme.fs-md;
-                color: Theme.text-dim;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                overflow: elide;
-            }
+    if root.items.length == 0: VerticalLayout {
+        alignment: center;
+        Text {
+            text: root.empty-text;
+            font-size: Theme.fs-md;
+            color: Theme.text-dim;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
         }
+    }
 
-        if root.items.length > 0: ListView {
+    if root.items.length > 0: ScrollView {
+        VerticalLayout {
+            padding-top: 6px;
+            padding-bottom: 6px;
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 2px;
+
             for item in root.items: Rectangle {
-                height: 20px;
+                height: 22px;
+                border-radius: 2px;
+                background: item_touch.has-hover ? Theme.surface-card : transparent;
+
                 HorizontalLayout {
-                    padding-left: Theme.space-sm;
+                    padding-left: 6px;
+                    padding-right: 6px;
                     Text {
                         text: item.text;
                         font-family: "Consolas";
@@ -170,12 +172,13 @@ export component MemberList {
                         overflow: elide;
                     }
                 }
+
+                item_touch := TouchArea { }
             }
         }
     }
 }
 
-// Centered empty state used by FileTree / Topology / BlockMap.
 export component EmptyState inherits VerticalLayout {
     in property <string> title;
     in property <string> subtitle;

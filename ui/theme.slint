@@ -79,7 +79,7 @@ export global Theme {
 }
 
 export component Card inherits Rectangle {
-    in property <string> title;
+    in property <string> title: "";
     in property <color> header-color: Theme.accent-blue;
 
     background: Theme.surface-card;
@@ -88,13 +88,13 @@ export component Card inherits Rectangle {
     border-color: Theme.border-card;
 
     VerticalLayout {
-        padding: Theme.space-lg;
-        spacing: Theme.space-md;
+        padding: 12px;
+        spacing: 10px;
         alignment: start;
 
-        Text {
+        if root.title != "": Text {
             text: root.title;
-            font-size: Theme.fs-lg;
+            font-size: Theme.fs-md;
             font-weight: 700;
             color: root.header-color;
             overflow: elide;
@@ -140,9 +140,8 @@ export component CustomButton {
     in property <color> primary-color: Theme.primary;
     callback clicked;
 
-    min-width: txt.min-width + 24px;
+    min-width: txt.min-width + 20px;
     min-height: 28px;
-    horizontal-stretch: 0;
 
     Rectangle {
         width: 100%;

@@ -23,7 +23,7 @@ export component InPlaceForm inherits VerticalLayout {
     callback auto_detect_threshold(string, string);
 
     alignment: start;
-    spacing: Theme.space-md;
+    spacing: 12px;
 
     Card {
         title: @tr("PRIMARY DIRECTORY");
@@ -41,18 +41,18 @@ export component InPlaceForm inherits VerticalLayout {
         title: @tr("DESTINATION TARGETS");
         header-color: Theme.accent-amber;
         VerticalLayout {
-            spacing: Theme.space-sm;
+            spacing: 8px;
             MemberList {
                 items: root.target_drives_list;
                 accent: Theme.accent-amber;
-                box-h: 64px;
                 empty-text: @tr("No targets selected");
             }
 
             HorizontalLayout {
                 height: Theme.control-h;
-                spacing: Theme.space-sm;
+                spacing: 8px;
                 CustomButton {
+                    horizontal-stretch: 2;
                     text: @tr("+ Add Target");
                     primary-color: Theme.accent-amber;
                     enabled: !root.is_processing;
@@ -60,6 +60,7 @@ export component InPlaceForm inherits VerticalLayout {
                 }
 
                 CustomButton {
+                    horizontal-stretch: 1;
                     text: @tr("Consolidate");
                     primary-color: Theme.surface-nested;
                     enabled: root.is_already_striped && !root.is_processing;
@@ -67,6 +68,7 @@ export component InPlaceForm inherits VerticalLayout {
                 }
 
                 CustomButton {
+                    horizontal-stretch: 1;
                     text: @tr("Clear");
                     primary-color: Theme.surface-nested;
                     enabled: !root.is_processing;
@@ -166,24 +168,25 @@ export component PoolForm inherits VerticalLayout {
     callback auto_start_toggled(bool);
 
     alignment: start;
-    spacing: Theme.space-md;
+    spacing: 12px;
 
     Card {
         title: @tr("POOL MEMBERS");
         header-color: Theme.accent-purple;
         VerticalLayout {
-            spacing: Theme.space-sm;
+            spacing: 8px;
+
             MemberList {
                 items: root.pool_members_list;
                 accent: Theme.accent-purple;
-                box-h: 72px;
                 empty-text: @tr("No folders selected");
             }
 
             HorizontalLayout {
                 height: Theme.control-h;
-                spacing: Theme.space-sm;
+                spacing: 8px;
                 CustomButton {
+                    horizontal-stretch: 2;
                     text: @tr("+ Add Folder");
                     primary-color: Theme.accent-purple;
                     enabled: !root.is_pool_mounted && !root.is_processing;
@@ -191,6 +194,7 @@ export component PoolForm inherits VerticalLayout {
                 }
 
                 CustomButton {
+                    horizontal-stretch: 1;
                     text: @tr("Clear");
                     primary-color: Theme.surface-nested;
                     enabled: !root.is_pool_mounted && !root.is_processing;
@@ -211,7 +215,7 @@ export component PoolForm inherits VerticalLayout {
                 spacing: Theme.space-xs;
                 PillTab {
                     horizontal-stretch: 1;
-                    text: @tr("📦 Capacity (JBOD)");
+                    text: @tr("Capacity (JBOD)");
                     active: root.pool_policy_idx == 0;
                     active-color: Theme.accent-blue;
                     enabled: !root.is_pool_mounted;
@@ -220,7 +224,7 @@ export component PoolForm inherits VerticalLayout {
 
                 PillTab {
                     horizontal-stretch: 1;
-                    text: @tr("⚡ Speed (RAID-0)");
+                    text: @tr("Speed (RAID-0)");
                     active: root.pool_policy_idx == 1;
                     active-color: Theme.accent-purple;
                     enabled: !root.is_pool_mounted;
@@ -229,7 +233,7 @@ export component PoolForm inherits VerticalLayout {
 
                 PillTab {
                     horizontal-stretch: 1;
-                    text: @tr("🪞 Mirror (RAID-1)");
+                    text: @tr("Mirror (RAID-1)");
                     active: root.pool_policy_idx == 2;
                     active-color: Theme.accent-pink;
                     enabled: !root.is_pool_mounted;
@@ -259,7 +263,7 @@ export component PoolForm inherits VerticalLayout {
 
                 PillTab {
                     width: 108px;
-                    text: "★ 64 MB (HDD)";
+                    text: @tr("64 MB (HDD)");
                     active: root.pool_stripe_mb == 64;
                     active-color: Theme.accent-emerald;
                     enabled: !root.is_pool_mounted;
@@ -389,7 +393,6 @@ export component ConfiguratorPanel inherits Rectangle {
     in property <bool> is_processing: false;
     in property <bool> is_ru: false;
 
-    // In-Place
     in-out property <string> primary_path;
     in property <[StandardListViewItem]> target_drives_list;
     in-out property <string> min_size_mb_text;
@@ -400,7 +403,6 @@ export component ConfiguratorPanel inherits Rectangle {
     in-out property <bool> ue5_safe_mode;
     in property <bool> is_already_striped: false;
 
-    // Pool
     in property <[StandardListViewItem]> pool_members_list;
     in-out property <int> pool_policy_idx;
     in-out property <int> pool_stripe_mb;
@@ -445,19 +447,22 @@ export component ConfiguratorPanel inherits Rectangle {
     border-color: Theme.border-subtle;
 
     VerticalLayout {
-        padding: Theme.space-md;
-        spacing: Theme.space-sm;
+        padding: 12px;
+        spacing: 12px;
 
         Rectangle {
-            height: Theme.control-h;
+            height: 32px;
             background: Theme.surface-nested;
             border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border-card;
+
             HorizontalLayout {
-                padding: 2px;
-                spacing: 2px;
+                padding: 3px;
+                spacing: 4px;
                 PillTab {
                     horizontal-stretch: 1;
-                    text: @tr("🎮 Game Optimizer");
+                    text: @tr("Game Optimizer");
                     active: root.active_mode_idx == 0;
                     active-color: Theme.accent-emerald;
                     clicked => { root.active_mode_idx = 0; root.mode_switched(0); }
@@ -465,7 +470,7 @@ export component ConfiguratorPanel inherits Rectangle {
 
                 PillTab {
                     horizontal-stretch: 1;
-                    text: @tr("💽 Virtual Storage Pool");
+                    text: @tr("Virtual Storage Pool");
                     active: root.active_mode_idx == 1;
                     active-color: Theme.accent-purple;
                     clicked => { root.active_mode_idx = 1; root.mode_switched(1); }
@@ -525,7 +530,7 @@ export component ConfiguratorPanel inherits Rectangle {
             spacing: Theme.space-sm;
             CustomButton {
                 horizontal-stretch: 1;
-                text: @tr("🔍 Preview");
+                text: @tr("Preview");
                 primary-color: Theme.surface-nested;
                 enabled: !root.is_processing;
                 clicked => { root.preview_striping(root.primary_path, root.min_size_mb_text.to-float(), root.exclusions_text, root.media_extensions_text, root.keep_backup, root.aggressive_media, root.ue5_safe_mode); }
@@ -533,7 +538,7 @@ export component ConfiguratorPanel inherits Rectangle {
 
             CustomButton {
                 horizontal-stretch: 1;
-                text: @tr("✓ Verify");
+                text: @tr("Verify");
                 primary-color: Theme.surface-nested;
                 enabled: !root.is_processing;
                 clicked => { root.verify_integrity(root.primary_path); }
@@ -545,7 +550,7 @@ export component ConfiguratorPanel inherits Rectangle {
             spacing: Theme.space-sm;
             CustomButton {
                 horizontal-stretch: 1;
-                text: @tr("⟳ Refresh Index");
+                text: @tr("Refresh Index");
                 primary-color: Theme.surface-nested;
                 enabled: !root.is_processing;
                 clicked => { root.refresh_pool_index(); }
@@ -553,7 +558,7 @@ export component ConfiguratorPanel inherits Rectangle {
 
             CustomButton {
                 horizontal-stretch: 1;
-                text: @tr("🔥 Tiering Scan");
+                text: @tr("Tiering Scan");
                 primary-color: Theme.surface-nested;
                 enabled: !root.is_processing;
                 clicked => { root.run_tiering_scan(); }
@@ -562,7 +567,9 @@ export component ConfiguratorPanel inherits Rectangle {
 
         CustomButton {
             height: 36px;
-            text: root.active_mode_idx == 1 ? (root.is_pool_mounted ? "🛑 Unmount Pool (" + root.pool_mount_point + ")" : "🚀 Mount Pool (" + root.pool_mount_point + ")") : (root.is_already_striped ? "↩ Revert to Primary" : "🚀 Apply Parallel Striping");
+            text: root.active_mode_idx == 1 ?
+                (root.is_pool_mounted ? @tr("Unmount Pool ({})", root.pool_mount_point) : @tr("Mount Pool ({})", root.pool_mount_point)) :
+                (root.is_already_striped ? @tr("Revert to Primary") : @tr("Apply Parallel Striping"));
             primary-color: root.is_pool_mounted ? Theme.primary : Theme.accent-purple;
             enabled: !root.is_processing;
             clicked => {
@@ -576,7 +583,7 @@ export component ConfiguratorPanel inherits Rectangle {
 
         if root.is_processing: CustomButton {
             height: Theme.control-h;
-            text: @tr("⏹ Cancel Task");
+            text: @tr("Cancel Task");
             primary-color: Theme.primary;
             clicked => { root.cancel_current_task(); }
         }

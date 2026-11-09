@@ -4,6 +4,8 @@
 use crate::AppState;
 use crate::AppWindow;
 use crate::config::load_config;
+#[cfg(not(target_os = "windows"))]
+use crate::locale::t;
 use crate::operation_log::OperationJournal;
 use parking_lot::Mutex;
 use slint::{CloseRequestResponse, ComponentHandle};
@@ -18,7 +20,7 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
     match crate::platform::platform_file_ops().check_winfsp_service() {
         Ok(()) => {}
         Err(e) => {
-            eprintln!("⚠️  WARNING: WinFsp service not available:");
+            eprintln!("WARNING: WinFsp service not available:");
             eprintln!("      {e}");
             eprintln!("      Virtual disk (VFS RAID-0) will not work.");
             eprintln!("      Install WinFsp: https://winfsp.dev/");
@@ -27,6 +29,11 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let app = AppWindow::new()?;
+
+    // Slint bundled translations must be selected after the window component is initialized
+    let initial_lang = crate::locale::locale().lang().to_string();
+    let _ = slint::select_bundled_translation(&initial_lang);
+
     let initial_config = load_config()?;
 
     let state = Arc::new(Mutex::new(AppState {
@@ -42,7 +49,7 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
     let interrupted = journal.list_interrupted()?;
     if !interrupted.is_empty() {
         let warn_text = format!(
-            "⚠️ WARNING: {} interrupted operation(s) detected from previous run. Use CLI --recover.",
+            "WARNING: {} interrupted operation(s) detected from previous run. Use CLI --recover.",
             interrupted.len()
         );
         crate::ui::helpers::append_log(&app.as_weak(), &warn_text);

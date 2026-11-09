@@ -48,7 +48,6 @@ export component DiagnosticsView inherits Rectangle {
             spacing: Theme.space-lg;
             alignment: start;
 
-            // SECTION 1: TOOLBAR (two rows so buttons never clip on narrow windows)
             Rectangle {
                 background: Theme.surface-card;
                 border-radius: Theme.radius-md;
@@ -78,7 +77,7 @@ export component DiagnosticsView inherits Rectangle {
                         CustomButton {
                             horizontal-stretch: 1;
                             height: Theme.control-h;
-                            text: @tr("🔄 Rescan Hardware");
+                            text: @tr("Rescan Hardware");
                             primary-color: Theme.surface-nested;
                             enabled: !root.is_processing;
                             clicked => { root.scan_drives(); }
@@ -87,7 +86,7 @@ export component DiagnosticsView inherits Rectangle {
                         CustomButton {
                             horizontal-stretch: 1;
                             height: Theme.control-h;
-                            text: @tr("🧹 Purge Standby Cache");
+                            text: @tr("Purge Standby Cache");
                             primary-color: Theme.accent-purple;
                             enabled: !root.is_processing;
                             clicked => { root.purge_standby_cache(); }
@@ -96,7 +95,7 @@ export component DiagnosticsView inherits Rectangle {
                         CustomButton {
                             horizontal-stretch: 1;
                             height: Theme.control-h;
-                            text: @tr("⚡ Run Storage Benchmark");
+                            text: @tr("Run Storage Benchmark");
                             primary-color: Theme.accent-amber;
                             enabled: !root.is_processing;
                             clicked => { root.run_benchmark(); }
@@ -105,7 +104,7 @@ export component DiagnosticsView inherits Rectangle {
                         CustomButton {
                             horizontal-stretch: 1;
                             height: Theme.control-h;
-                            text: @tr("📋 Copy AI Diagnostics");
+                            text: @tr("Copy AI Diagnostics");
                             primary-color: Theme.surface-nested;
                             clicked => { root.copy_ai_report(); }
                         }
@@ -113,7 +112,6 @@ export component DiagnosticsView inherits Rectangle {
                 }
             }
 
-            // SECTION 2: DIRECTSTORAGE BYPASSIO
             Rectangle {
                 background: Theme.surface-card;
                 border-radius: Theme.radius-md;
@@ -163,7 +161,6 @@ export component DiagnosticsView inherits Rectangle {
                             spacing: Theme.space-lg;
                             alignment: space-between;
 
-                            // Fixed Left: Letter + Bus Badge (vertically centered in the 48px row)
                             HorizontalLayout {
                                 width: 110px;
                                 spacing: Theme.space-md;
@@ -211,7 +208,6 @@ export component DiagnosticsView inherits Rectangle {
                                 }
                             }
 
-                            // Flexible Center: Details
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 alignment: center;
@@ -224,13 +220,12 @@ export component DiagnosticsView inherits Rectangle {
                                 }
 
                                 Text {
-                                    text: (@tr("Space: ")) + vol.free_gb + (@tr(" of ")) + vol.total_gb;
+                                    text: @tr("Space: {} of {}", vol.free_gb, vol.total_gb);
                                     font-size: Theme.fs-sm;
                                     color: Theme.text-dim;
                                 }
                             }
 
-                            // Fixed Right: BypassIO Badge (vertically centered)
                             VerticalLayout {
                                 alignment: center;
                                 Rectangle {
@@ -241,7 +236,7 @@ export component DiagnosticsView inherits Rectangle {
                                     border-width: 1px;
                                     border-color: vol.is_bypassio_supported ? Theme.accent-emerald : Theme.border-card;
                                     Text {
-                                        text: vol.is_bypassio_supported ? (@tr("🟢 BYPASSIO ACTIVE")) : (@tr("⚪ STANDARD STREAM"));
+                                        text: vol.is_bypassio_supported ? @tr("BYPASSIO ACTIVE") : @tr("STANDARD STREAM");
                                         font-size: Theme.fs-sm;
                                         font-weight: 800;
                                         color: vol.is_bypassio_supported ? Theme.success : Theme.text-muted;
@@ -255,7 +250,6 @@ export component DiagnosticsView inherits Rectangle {
                 }
             }
 
-            // SECTION 3: S.M.A.R.T. HARDWARE HEALTH
             Rectangle {
                 background: Theme.surface-card;
                 border-radius: Theme.radius-md;
@@ -310,7 +304,7 @@ export component DiagnosticsView inherits Rectangle {
                                 alignment: center;
                                 spacing: 1px;
                                 Text {
-                                    text: "💽 " + disk.name;
+                                    text: disk.name;
                                     font-size: Theme.fs-lg;
                                     font-weight: 700;
                                     color: Theme.text-main;
@@ -355,7 +349,7 @@ export component DiagnosticsView inherits Rectangle {
                                     border-width: 1px;
                                     border-color: disk.is_healthy ? Theme.accent-emerald : Theme.primary;
                                     Text {
-                                        text: disk.is_healthy ? (@tr("● HEALTHY (OK)")) : (@tr("▲ WARNING (ALERT)"));
+                                        text: disk.is_healthy ? @tr("HEALTHY (OK)") : @tr("WARNING (ALERT)");
                                         font-size: Theme.fs-sm;
                                         font-weight: 800;
                                         color: disk.is_healthy ? Theme.success : Theme.danger;
@@ -369,7 +363,6 @@ export component DiagnosticsView inherits Rectangle {
                 }
             }
 
-            // SECTION 4: BENCHMARK TILES
             Rectangle {
                 background: Theme.surface-card;
                 border-radius: Theme.radius-md;
@@ -401,7 +394,7 @@ export component DiagnosticsView inherits Rectangle {
                     }
 
                     if !root.has_bench_results: Text {
-                        text: @tr("Benchmark not executed yet. Click '⚡ Run Storage Benchmark' above to profile memory and IOPS.");
+                        text: @tr("Benchmark not executed yet. Click 'Run Storage Benchmark' above to profile memory and IOPS.");
                         font-size: Theme.fs-md;
                         color: Theme.text-dim;
                     }
@@ -433,7 +426,7 @@ export component DiagnosticsView inherits Rectangle {
                         StatTile {
                             horizontal-stretch: 1;
                             title: @tr("Streaming IOPS / Stalls");
-                            value: root.streaming_iops + " / " + root.stalls_count + (@tr(" stalls"));
+                            value: root.streaming_iops + " / " + @tr("{} stalls", root.stalls_count);
                             value-color: root.stalls_count > 0 ? Theme.danger : Theme.accent-cyan;
                             border-accent: root.stalls_count > 0 ? Theme.primary : Theme.border-card;
                         }
