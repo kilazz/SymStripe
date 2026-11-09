@@ -39,10 +39,12 @@ export component TopologyGraph inherits Rectangle {
         padding: Theme.space-sm;
         spacing: Theme.space-sm;
 
+        // ==================== LEFT & CENTER: DATAFLOW PIPELINE ====================
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: Theme.space-md;
 
+            // Pipeline Header
             HorizontalLayout {
                 alignment: space-between;
                 Text {
@@ -67,6 +69,7 @@ export component TopologyGraph inherits Rectangle {
                 }
             }
 
+            // Visual Dataflow Canvas
             Rectangle {
                 vertical-stretch: 1;
                 background: Theme.canvas-deep;
@@ -84,6 +87,7 @@ export component TopologyGraph inherits Rectangle {
                     spacing: Theme.space-md;
                     alignment: space-between;
 
+                    // 1. Physical Disks Column
                     ScrollView {
                         min-width: 180px;
                         max-width: 260px;
@@ -101,6 +105,7 @@ export component TopologyGraph inherits Rectangle {
                                     padding: Theme.space-sm;
                                     spacing: Theme.space-md;
 
+                                    // Icon Box
                                     Rectangle {
                                         width: 38px;
                                         background: Theme.canvas-bg;
@@ -129,6 +134,7 @@ export component TopologyGraph inherits Rectangle {
                                         }
                                     }
 
+                                    // Details & Progress Bar
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         alignment: center;
@@ -176,6 +182,20 @@ export component TopologyGraph inherits Rectangle {
                                                 color: Theme.accent-cyan;
                                             }
                                         }
+
+                                        // Disk Capacity Mini Progress Bar
+                                        Rectangle {
+                                            height: 3px;
+                                            background: Theme.surface-dark;
+                                            border-radius: 1.5px;
+                                            clip: true;
+                                            Rectangle {
+                                                x: 0;
+                                                width: parent.width * Math.min(1.0, Math.max(0.0, d.used_pct));
+                                                height: parent.height;
+                                                background: Theme.accent-blue;
+                                            }
+                                        }
                                     }
                                 }
 
@@ -187,6 +207,7 @@ export component TopologyGraph inherits Rectangle {
                         }
                     }
 
+                    // 2. Center Dataflow Streams
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
@@ -195,14 +216,15 @@ export component TopologyGraph inherits Rectangle {
                         for d in root.disks: Rectangle {
                             height: 68px;
                             HorizontalLayout {
-                                alignment: center;
                                 spacing: Theme.space-sm;
+                                property <bool> is_active: d.stream_read_speed != "0.0 MB/s";
 
                                 Rectangle {
                                     horizontal-stretch: 1;
                                     height: 2px;
                                     background: Theme.accent-cyan;
-                                    opacity: 0.5;
+                                    opacity: is_active ? 1.0 : 0.2;
+                                    y: parent.height / 2 - 1px;
                                 }
 
                                 Rectangle {
@@ -210,7 +232,8 @@ export component TopologyGraph inherits Rectangle {
                                     background: #181c24;
                                     border-radius: Theme.radius-sm;
                                     border-width: 1px;
-                                    border-color: Theme.accent-cyan;
+                                    border-color: is_active ? Theme.accent-emerald : Theme.accent-cyan;
+                                    y: parent.height / 2 - 9px;
                                     HorizontalLayout {
                                         padding-left: 5px;
                                         padding-right: 5px;
@@ -220,7 +243,7 @@ export component TopologyGraph inherits Rectangle {
                                             font-family: "Consolas";
                                             font-size: Theme.fs-xs;
                                             font-weight: 800;
-                                            color: Theme.accent-cyan;
+                                            color: is_active ? Theme.text-bright : Theme.accent-cyan;
                                             vertical-alignment: center;
                                         }
                                     }
@@ -230,12 +253,14 @@ export component TopologyGraph inherits Rectangle {
                                     horizontal-stretch: 1;
                                     height: 2px;
                                     background: Theme.accent-cyan;
-                                    opacity: 0.5;
+                                    opacity: is_active ? 1.0 : 0.2;
+                                    y: parent.height / 2 - 1px;
                                 }
                             }
                         }
                     }
 
+                    // 3. Target Node (Virtual Volume VFS)
                     VerticalLayout {
                         min-width: 180px;
                         max-width: 240px;
@@ -248,6 +273,8 @@ export component TopologyGraph inherits Rectangle {
                             border-radius: Theme.radius-lg;
                             border-width: 2px;
                             border-color: Theme.accent-blue;
+                            drop-shadow-color: #38BDF840; // Cyan drop shadow with 25% opacity
+                            drop-shadow-blur: 15px;
 
                             VerticalLayout {
                                 padding: Theme.space-sm;
@@ -344,6 +371,7 @@ export component TopologyGraph inherits Rectangle {
             }
         }
 
+        // ==================== RIGHT DETAILS PANEL (INSPECTOR) ====================
         Rectangle {
             min-width: 160px;
             max-width: 210px;
